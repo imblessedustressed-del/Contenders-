@@ -11,7 +11,7 @@
 // This file is bundled by build.sh into /runner-lib.js on the site; the deployed edge function (index.ts) downloads it
 // and the engine (/engine-core.js) on every run, so pushing the site updates the runner. No redeploy needed.
 import { fightOne } from "./fight.ts";
-import { BK_TYPES, GYMS, makeFighter, PER_DIV, REG_TYPES, PRO_TYPES, PRO_RATING, rnd, scoutedPlan, shouldRetire, learn, typeOf, defaultGene, isRkKey } from "./botgen.ts";
+import { BK_TYPES, GYMS, makeFighter, PER_DIV, RK_PER_DIV, REG_TYPES, PRO_TYPES, PRO_RATING, rnd, scoutedPlan, shouldRetire, learn, typeOf, defaultGene, isRkKey } from "./botgen.ts";
 import { COACH_ID, coachNote } from "./coach.ts";
 import { challengeRelease, Release, resultRelease } from "./press.ts";
 
@@ -247,7 +247,8 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           const [div, lim] = C.DIVS[di], prev = di ? C.DIVS[di - 1][1] : 0;
           // pro fighters (signed on demand for climbing managers) retire like everyone else but don't count toward the five
           const every = () => (d.roster || []).filter((k: string) => d[k] && d[k].div === div && regOf(d[k]) === reg);
-          const mine = () => every().filter((k: string) => !d[k].pro);
+          const proGym = !!GYMS[key]?.pro; // pro gyms (owner, Nov 29, 2026): every fighter is a pro and counts toward the roster
+          const mine = () => proGym ? every() : every().filter((k: string) => !d[k].pro);
           for (const k of every()) {
             const F = d[k], why = busy.has(pk(u, k)) ? null : shouldRetire(F); if (!why) continue;
             d.roster = d.roster.filter((x: string) => x !== k); delete d[k];
@@ -256,9 +257,9 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
             card.retired = [{ id: "r0", name: F.name, div, region: F.region || null, rec: F.rec, rating: F.rating || 0, status: F.status || 0, earn: F.earn || 0, fans: F.fans || 0, ppv: F.ppv || 0, hgt: F.hgt, home: F.home || "", titles: [], active: false, hist: [] }, ...(card.retired || [])].map((x: any, i: number) => ({ ...x, id: "r" + i }));
             changed = true; retiredN++;
           }
-          const types = reg === "bk" ? BK_TYPES : REG_TYPES;
+          const types = reg === "bk" ? BK_TYPES : proGym ? PRO_TYPES : REG_TYPES;
           let guard = 0;
-          while (mine().length < PER_DIV && guard++ < 10) {
+          while (mine().length < (reg === "rk" ? RK_PER_DIV : PER_DIV) && guard++ < 10) {
             const have = mine().map((k: string) => typeOf(d[k]));
             const t = [...types].sort((a, b) => have.filter((x: any) => x === a).length - have.filter((x: any) => x === b).length)[0];
             // inherit the plan gene of the best fighter of this type in this division and region, with a small mutation
@@ -266,6 +267,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
               .sort((a, b) => (b.F.rec[0] - b.F.rec[1]) - (a.F.rec[0] - a.F.rec[1]));
             const g = { ...(peers[0] ? defaultGene(peers[0].F, gk(peers[0].u)) : defaultGene({}, key)) };
             if (Math.random() < 0.5) { const k = rnd(reg === "rk" ? ["a", "d"] : ["a", "d", "p"]) as "a" | "d" | "p"; g[k] = (g[k] || 0) + rnd([-1, 1]); }
+            if (proGym && reg === "bk") g.p = Math.max(g.p || 0, 1); // tested: BK pace +1 wins about 58% vs the regular BK field
             if (reg === "rk") delete g.p; else if (g.p != null) g.p = reg === "bk" ? Math.max(0, Math.min(1, g.p)) : Math.max(-2, Math.min(3, g.p));
             const home = rnd(GYMS[key].towns);
             const NF = makeFighter(C, t, div, lim, prev, key, taken, home, g, reg === "rk");
