@@ -868,6 +868,8 @@ var RunnerLib = (() => {
             log.push(`could not build a ${total}-point pro for ${nm(h.F)}`);
             return null;
           }
+          NF.rating = h.F.rating || 0;
+          NF.status = h.F.status || 0;
           const nk = "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
           d[nk] = NF;
           d.roster = [...d.roster || [], nk];
@@ -885,8 +887,8 @@ var RunnerLib = (() => {
             hist: [],
             train: NF.train,
             active: true,
-            rating: 0,
-            status: 0,
+            rating: NF.rating,
+            status: NF.status,
             streak: 0,
             titles: [],
             earn: 0,
@@ -921,7 +923,7 @@ var RunnerLib = (() => {
             return !!x && x.date >= date && !before(b);
           };
           const open2 = (b) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
-          let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b));
+          let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
           if (h.reg === "" && (h.F.rating || 0) >= PRO_RATING) {
             const pros = cands.filter((b) => b.F.pro);
             if (pros.length) cands = pros;

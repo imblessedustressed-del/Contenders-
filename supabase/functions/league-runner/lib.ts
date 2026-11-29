@@ -335,10 +335,12 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         const t = rnd(PRO_TYPES), home = rnd(GYMS[key].towns);
         const NF = makeFighter(C, t, h.F.div, C.DIVS[di][1], di ? C.DIVS[di - 1][1] : 0, key, taken, home, { a: 0, d: 0 }, false, total);
         if (!NF) { log.push(`could not build a ${total}-point pro for ${nm(h.F)}`); return null; }
+        // signed at the same rating/status as the man he faces (owner, Nov 29, 2026: a 0/0 debut vs a 3/3 fighter isn't fair)
+        NF.rating = h.F.rating || 0; NF.status = h.F.status || 0;
         const nk = "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
         d[nk] = NF; d.roster = [...(d.roster || []), nk];
         card.fighters = [...(card.fighters || []), { id: nk, region: null, name: NF.name, nick: NF.nick, home, div: NF.div, hgt: NF.hgt, w: C.natWeight ? C.natWeight(NF) : 0, mw: C.minWeight(NF),
-          rec: [0, 0, 0, 0], hist: [], train: NF.train, active: true, rating: 0, status: 0, streak: 0, titles: [], earn: 0, fans: 0, ppv: 0 }];
+          rec: [0, 0, 0, 0], hist: [], train: NF.train, active: true, rating: NF.rating, status: NF.status, streak: 0, titles: [], earn: 0, fans: 0, ppv: 0 }];
         const a1 = await sb.from("gym_state").update({ data: d }).eq("user_id", u), b1 = await sb.from("gym_public").update({ data: card }).eq("user_id", u);
         if (a1.error || b1.error) { log.push(`pro signing ${P[u].gym}: ${(a1.error || b1.error)!.message}`); return null; }
         const x = { u, k: nk, F: NF, gym: P[u].gym, reg: "" }; allBotList.push(x); signed++;
@@ -365,7 +367,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         const before = (b: any) => busy.has(pk(b.u, b.k)) && (lastDate.get(pk(b.u, b.k)) || "9999") <= addDays(date, -3);
         const bumpable = (b: any) => { const x = bump.get(pk(b.u, b.k)); return !!x && x.date >= date && !before(b); };
         const open2 = (b: any) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
-        let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b));
+        let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
         if (h.reg === "" && (h.F.rating || 0) >= PRO_RATING) {
           const pros = cands.filter((b) => b.F.pro);
           if (pros.length) cands = pros; else { const nb = await signProFor(h, AP(h.F)); if (nb) cands = [nb]; }
