@@ -868,8 +868,6 @@ var RunnerLib = (() => {
             log.push(`could not build a ${total}-point pro for ${nm(h.F)}`);
             return null;
           }
-          NF.rating = h.F.rating || 0;
-          NF.status = h.F.status || 0;
           const nk = "p" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
           d[nk] = NF;
           d.roster = [...d.roster || [], nk];
@@ -887,8 +885,8 @@ var RunnerLib = (() => {
             hist: [],
             train: NF.train,
             active: true,
-            rating: NF.rating,
-            status: NF.status,
+            rating: 0,
+            status: 0,
             streak: 0,
             titles: [],
             earn: 0,
@@ -927,10 +925,6 @@ var RunnerLib = (() => {
           if (h.reg === "" && (h.F.rating || 0) >= PRO_RATING) {
             const pros = cands.filter((b) => b.F.pro);
             if (pros.length) cands = pros;
-            else {
-              const nb = await signProFor(h, AP(h.F));
-              if (nb) cands = [nb];
-            }
           }
           if (!cands.length && h.reg === "rk") {
             const nb = await signRookieFor(h, AP(h.F));
