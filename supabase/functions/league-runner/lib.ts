@@ -372,7 +372,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         }
         // Rookies: rookie gyms don't fight each other, so their fighters don't grow. When a manager's rookie has outgrown them,
         // a rookie gym signs a new fighter built to his size (same total ability points) so he always has a fair opponent.
-        if (!cands.length && h.reg === "rk") { const nb = await signRookieFor(h, AP(h.F)); if (nb) cands.push(nb); }
+        if (!cands.length && h.reg === "rk" && AP(h.F) <= 71 && (h.F.status || 0) <= 1) { const nb = await signRookieFor(h, 70); if (nb) cands.push(nb); } // a new signing is a real new fighter: 70 points, 0/0 (owner, Nov 29, 2026)
         if (!cands.length) { unmatched.push(pk(h.u, h.k)); log.push(`no fair opponent free for ${nm(h.F)} (${h.F.div}, ${AP(h.F)} AP, ${h.F.rating || 0}/${h.F.status || 0})`); continue; }
         const score = (b: any) => gap(h, b) * 10 + (bumpable(b) ? 5 : before(b) ? 2 : 0) + (seen.has(b.F.name + "|" + b.gym) ? 3 : 0) + (b.gym === lastGym ? 1 : 0) + Math.random() * 0.9;
         cands.sort((x, y) => score(x) - score(y));

@@ -926,8 +926,8 @@ var RunnerLib = (() => {
             const pros = cands.filter((b) => b.F.pro);
             if (pros.length) cands = pros;
           }
-          if (!cands.length && h.reg === "rk") {
-            const nb = await signRookieFor(h, AP(h.F));
+          if (!cands.length && h.reg === "rk" && AP(h.F) <= 71 && (h.F.status || 0) <= 1) {
+            const nb = await signRookieFor(h, 70);
             if (nb) cands.push(nb);
           }
           if (!cands.length) {
