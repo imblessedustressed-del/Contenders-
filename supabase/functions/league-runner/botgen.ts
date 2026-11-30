@@ -131,7 +131,7 @@ function bkStats(t: string, pool: number) {
   let cnd: number, chn: number, kp: number;
   if (t === "BK Grinder") { cnd = rnd([14, 15, 15]); chn = rnd([8, 9]); kp = 0; }
   else if (t === "BK Clincher") { cnd = rnd([15, 16]); chn = rnd([8, 9]); kp = 0; }
-  else { cnd = rnd([13, 14]); kp = rnd([3, 4]); chn = rnd([8, 9]); }
+  else { cnd = rnd([13, 14]); kp = rnd([4, 5]); chn = rnd([8, 9]); } // BK Flasher KP 3-4 -> 4-5 (Nov 30, 2026: Flashers won 28% live; BK round robin 39 -> 51%, all three types 46-53%)
   const rest = pool - cnd - chn - kp; let s: number, a: number;
   if (t === "BK Clincher") { s = Math.round(rest * .46); a = Math.round(rest * .36); }
   else if (t === "BK Flasher") { s = Math.round(rest * .44); a = Math.round(rest * .36); }

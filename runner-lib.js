@@ -223,7 +223,7 @@ var RunnerLib = (() => {
       kp = 0;
     } else {
       cnd = rnd([13, 14]);
-      kp = rnd([3, 4]);
+      kp = rnd([4, 5]);
       chn = rnd([8, 9]);
     }
     const rest = pool - cnd - chn - kp;
