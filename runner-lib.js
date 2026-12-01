@@ -954,7 +954,7 @@ var RunnerLib = (() => {
         }
         const byDiv = {};
         const left = [];
-        if (midnight) free(true).filter((b) => !busy.has(pk(b.u, b.k)) && b.reg !== "rk").forEach((b) => (byDiv[b.F.div + "|" + b.reg] ||= []).push(b));
+        if (midnight) free(true).filter((b) => !busy.has(pk(b.u, b.k))).forEach((b) => (byDiv[b.F.div + "|" + b.reg] ||= []).push(b));
         for (const [dk, list] of Object.entries(byDiv)) {
           const div = dk.split("|")[0];
           const date = humanNight(C, div, today, mins);

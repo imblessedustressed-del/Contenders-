@@ -388,7 +388,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       // then the other gyms against each other (owner, Nov 13: "treat the bot gyms like humans, they get fights every week"):
       // same booking rules as managers (24-hour wait, soonest night at least 3 days away), same division and region, different gyms
       const byDiv: Record<string, any[]> = {};const left: any[] = [];
-      if (midnight) free(true).filter((b) => !busy.has(pk(b.u, b.k)) && b.reg !== "rk").forEach((b) => (byDiv[b.F.div + "|" + b.reg] ||= []).push(b));
+      if (midnight) free(true).filter((b) => !busy.has(pk(b.u, b.k))).forEach((b) => (byDiv[b.F.div + "|" + b.reg] ||= []).push(b));
       for (const [dk, list] of Object.entries(byDiv)) {
         const div = dk.split("|")[0];
         const date = humanNight(C, div, today, mins); if (!date) continue;
