@@ -582,6 +582,7 @@ var RunnerLib = (() => {
       const P = Object.fromEntries(profs.map((p) => [p.id, p]));
       const states = await all(() => sb.from("gym_state").select("user_id,data"));
       const S = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
+      for (const d of Object.values(S)) if (Array.isArray(d.roster)) d.roster = [...new Set(d.roster)];
       if (!bookOnly && !quick) {
         const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
         const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
@@ -595,6 +596,12 @@ var RunnerLib = (() => {
           const FA = S[B.red_user]?.[B.red_fid], FB = S[B.blue_user]?.[B.blue_fid];
           if (!FA || !FB) {
             log.push(`bout ${B.id}: fighter missing`);
+            continue;
+          }
+          const apOf = (F) => ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, k) => t + (+F[k] || 0), 0);
+          if (B.bot_only && !B.belt && Math.abs(apOf(FA) - apOf(FB)) > 1) {
+            await sb.from("bouts").update({ status: "cancelled" }).eq("id", B.id).eq("status", "scheduled");
+            log.push(`bout ${B.id}: cancelled, no longer a fair match`);
             continue;
           }
           try {

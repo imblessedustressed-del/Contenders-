@@ -139,6 +139,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     const P: Record<string, any> = Object.fromEntries(profs.map((p) => [p.id, p]));
     const states = await all(() => sb.from("gym_state").select("user_id,data"));
     const S: Record<string, any> = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
+    for (const d of Object.values(S) as any[]) if (Array.isArray(d.roster)) d.roster = [...new Set(d.roster)]; // a fighter listed twice must not be booked twice (Dec 1, 2026 bug check)
 
     // 2) fight due bouts
     if (!bookOnly && !quick) {
@@ -152,6 +153,9 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
 
         const FA = S[B.red_user]?.[B.red_fid], FB = S[B.blue_user]?.[B.blue_fid];
         if (!FA || !FB) { log.push(`bout ${B.id}: fighter missing`); continue; }
+        // fair-match rule at fight time too: a bot-vs-bot bout made fair a week ago can drift (a win in between adds ability points)
+        const apOf = (F: any) => ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, k) => t + (+F[k] || 0), 0);
+        if (B.bot_only && !B.belt && Math.abs(apOf(FA) - apOf(FB)) > 1) { await sb.from("bouts").update({ status: "cancelled" }).eq("id", B.id).eq("status", "scheduled"); log.push(`bout ${B.id}: cancelled, no longer a fair match`); continue; }
         try {
           // bots scout the opponent's public record and adjust tonight's plan
           const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), FB) || FA.plan } : FA;
