@@ -449,7 +449,7 @@ const isBK=F=>!!F&&F.region==='bk';
 const RK_CAP=18,RK_FIGHTS=100;
 const HT=F=>60+F.hgt;
 const ht=i=>`${Math.floor(i/12)} feet ${i%12} inches`;
-function boutPurses(rRed,rBlue,belt,champSide,star){const top=Math.max(rRed||0,rBlue||0);let pot=2000*Math.pow(1.35,top)*(star||1);if(belt)pot*=4;
+function boutPurses(rRed,rBlue,belt,champSide,star){const top=Math.max(rRed||0,rBlue||0);let pot=2000*Math.pow(1.35,top)*(star||1);if(belt)pot*=/^GG /.test(belt)?2:4; /* Golden Gloves pays double, world titles x4 */
   let sh=.5;if(belt&&champSide!=null)sh=champSide===0?.65:.35;else if((rRed||0)!==(rBlue||0))sh=(rRed||0)>(rBlue||0)?.6:.4;
   return[Math.round(pot*sh/10)*10,Math.round(pot*(1-sh)/10)*10]}
 const VENUES={
@@ -462,7 +462,7 @@ function venueTier(div,rRed,rBlue,belt,star,topTen){return star>=2?'stadium':(be
 function pickVenue(tier){const L=VENUES[tier]||VENUES.club,v=L[Math.floor(Math.random()*L.length)];return{name:v[0],city:v[1],cap:v[2],tier}}
 function attendanceFor(v,maxR,belt,star){if(belt)return v.cap;const f=Math.min(1,.4+.02*(maxR||0)+(belt?.2:0)+.15*Math.max(0,(star||1)-1)+(Math.random()-.5)*.1);return Math.round(v.cap*Math.max(.25,f)/10)*10}
 const PPV_PRICE=79.99;
-function broadcastTier(belt,star,contender){return(belt||star>=2)?'ppv':contender?'tv':'stream'}
+function broadcastTier(belt,star,contender){return((belt&&!/^GG /.test(belt))||star>=2)?'ppv':(contender||belt)?'tv':'stream'}
 const REGIONS=[['North America',.55],['UK & Ireland',.15],['Latin America',.12],['Europe',.08],['Asia-Pacific',.06],['Rest of world',.04]];
 function homeRegion(h){h=(h||'').toLowerCase();if(!h)return null;
   if(/england|scotland|wales|ireland|united kingdom|\buk\b|london|belfast|glasgow|dublin/.test(h))return'UK & Ireland';

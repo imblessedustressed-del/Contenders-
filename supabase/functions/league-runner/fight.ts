@@ -1,12 +1,12 @@
 // One league bout with the real engine (same as tools/league.py).
 
-export function fightOne(C: any, B: any, red: any, blue: any) {
+export function fightOne(C: any, B: any, red: any, blue: any, champ: number | null = null) {
   const FA = red.F, FB = blue.F, div = B.div, belt = B.belt || null, star = 1;
   const rR = FA.rating || 0, rB = FB.rating || 0;
-  const f: any = (C as any).simulate(C.prepFighter(FA, FA, FB, div), C.prepFighter(FB, FA, FB, div), B.rounds || 12);
+  const f: any = (C as any).simulate(C.prepFighter(FA, FA, FB, div), C.prepFighter(FB, FA, FB, div), B.rounds || 12, belt && champ != null ? { champ } : undefined); // a level card goes to the defending champion
   const r = f.result, how = r.decision ? r.type.toLowerCase() : `${r.type} in round ${r.round} (${C.fmt(r.t)})`;
   const score = f.bk && r.decision && f.bkScore ? `knockdowns ${f.bkScore.kd.join("-")}, stuns ${f.bkScore.stuns.join("-")}${f.bkScore.dmg ? `, damage ${f.bkScore.dmg.join("-")}` : ""}` : f.totals.map((t: number[]) => t.join("-")).join(", ");
-  const purse = C.boutPurses(rR, rB, belt, null, star);
+  const purse = C.boutPurses(rR, rB, belt, champ, star);
   const v = B.venue || { name: "", city: "", cap: 1000, tier: "club", tv: "stream" };
   const att = C.attendanceFor(v, Math.max(rR, rB), belt, star);
   const tier = v.tv || "stream";

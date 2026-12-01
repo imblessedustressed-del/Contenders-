@@ -11,6 +11,7 @@
 // This file is bundled by build.sh into /runner-lib.js on the site; the deployed edge function (index.ts) downloads it
 // and the engine (/engine-core.js) on every run, so pushing the site updates the runner. No redeploy needed.
 import { fightOne } from "./fight.ts";
+import { WORLD, GG, WORLD_STATUS, OPEN_COUNT, DEFEND_DAYS, UNIFY_DEFENSES, coastOf, holdersFrom, champSide } from "./titles.ts";
 import { BK_TYPES, GYMS, makeFighter, PER_DIV, RK_PER_DIV, REG_TYPES, PRO_TYPES, PRO_RATING, rnd, scoutedPlan, shouldRetire, learn, typeOf, defaultGene, isRkKey } from "./botgen.ts";
 import { COACH_ID, coachNote } from "./coach.ts";
 import { challengeRelease, Release, resultRelease } from "./press.ts";
@@ -134,24 +135,28 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     if (vac.error) log.push("vacate: " + vac.error.message); else vacated = (vac.data || []).length;
 
     // load gyms
-    const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off"));
+    const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off,location"));
     const P: Record<string, any> = Object.fromEntries(profs.map((p) => [p.id, p]));
     const states = await all(() => sb.from("gym_state").select("user_id,data"));
     const S: Record<string, any> = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
 
     // 2) fight due bouts
     if (!bookOnly && !quick) {
+      // title fights (owner, Dec 1, 2026): who holds which belt, so a level card goes to the defending champion
+      const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
+      const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
+      let H0 = holdersFrom(tb0, vac0);
       const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", upto && upto < today ? upto : today).order("fight_date").order("id"));
       for (const B of due) {
         if (ran >= MAX_FIGHTS) { leftDue++; continue; }
-        if (B.belt) { log.push(`bout ${B.id}: title fight, left for the commissioner`); continue; }
+
         const FA = S[B.red_user]?.[B.red_fid], FB = S[B.blue_user]?.[B.blue_fid];
         if (!FA || !FB) { log.push(`bout ${B.id}: fighter missing`); continue; }
         try {
           // bots scout the opponent's public record and adjust tonight's plan
           const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), FB) || FA.plan } : FA;
           const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), FA) || FB.plan } : FB;
-          const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" });
+          const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" }, champSide(B, H0));
           [[B.red_user, FA, 0], [B.blue_user, FB, 1]].forEach(([u, F0, i]: any) => {
             if (!P[u]?.is_bot) return;
             const A = o.after[i]; A.plan = F0.plan; // keep his own plan, then learn from the result
@@ -161,6 +166,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           if (error) { log.push(`bout ${B.id}: ${error.message}`); continue; }
           if (data === "done") {
             ran++;
+            if (B.belt) { tb0.push({ ...B, status: "done", summary: o.summary }); H0 = holdersFrom(tb0, vac0); log.push(`title: bout ${B.id} (${B.belt}, ${B.div}${B.region ? " BK" : ""}) ${o.summary.w == null ? "draw" : "won by " + nm(o.summary.w === 0 ? FA : FB)}`); }
             if (o.full) { try { await sb.from("bouts").update({ result_z: await gz(o.full) }).eq("id", B.id); } catch (e) { log.push(`bout ${B.id} report: ${(e as Error).message}`); } }
             tonight.push({ B, o, FA, FB });
             // the Corner Coach writes each manager a private note on what went wrong and what to try (owner, Nov 15, 2026)
@@ -198,13 +204,13 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     // 3) book next bouts in the fight-night pass, right after tonight's fights (only once every due fight is done)
     if (leftDue === 0 && (quick || bookOnly || mins >= 22 * 60 + 40)) {
       const midnight = !quick;
-      const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date").eq("status", "scheduled"));
+      const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date,belt").eq("status", "scheduled"));
       const busy = new Set<string>(); open.forEach((b) => { busy.add(pk(b.red_user, b.red_fid)); busy.add(pk(b.blue_user, b.blue_fid)); });
       // bot-vs-bot bouts after tonight can be broken up to give a manager's fighter an opponent
       const bump = new Map<string, { id: number; partner: string; date: string }>();
       const lastDate = new Map<string, string>(); // latest scheduled fight date per fighter
       open.forEach((b) => { [pk(b.red_user, b.red_fid), pk(b.blue_user, b.blue_fid)].forEach((k) => { if (!lastDate.has(k) || lastDate.get(k)! < b.fight_date) lastDate.set(k, b.fight_date); }); });
-      open.forEach((b) => { if (b.bot_only && b.fight_date > today) { bump.set(pk(b.red_user, b.red_fid), { id: b.id, partner: pk(b.blue_user, b.blue_fid), date: b.fight_date }); bump.set(pk(b.blue_user, b.blue_fid), { id: b.id, partner: pk(b.red_user, b.red_fid), date: b.fight_date }); } });
+      open.forEach((b) => { if (b.bot_only && !b.belt && b.fight_date > today) { bump.set(pk(b.red_user, b.red_fid), { id: b.id, partner: pk(b.blue_user, b.blue_fid), date: b.fight_date }); bump.set(pk(b.blue_user, b.blue_fid), { id: b.id, partner: pk(b.red_user, b.red_fid), date: b.fight_date }); } });
       const cancelIds: number[] = [];
       // bot gyms keep PER_DIV active fighters per division in each region: retire the washed up, sign replacements
       const pubs = await all(() => sb.from("gym_public").select("user_id,data").in("user_id", Object.keys(S).filter((u) => P[u]?.is_bot)));
@@ -353,6 +359,95 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       const AP = (F: any) => ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, k) => t + (+F[k] || 0), 0);
       const fair = (a: any, b: any) => Math.abs(AP(a.F) - AP(b.F)) <= 1;
       const gap = (a: any, b: any) => Math.abs((a.F.status || 0) - (b.F.status || 0)) * 100 + Math.abs((a.F.rating || 0) - (b.F.rating || 0));
+      // title fights (owner, Dec 1, 2026): booked before everything else in the fight-night pass, under the same fair-match rule
+      if (midnight) try {
+        const tb = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).neq("status", "cancelled"));
+        const vacs = (await sb.from("vacancies").select("belt,bout_id")).data || [];
+        const H = holdersFrom(tb, vacs);
+        const kb = (reg: string, div: string, bl: string) => reg + "|" + div + "|" + bl;
+        const beltBooked = new Set<string>();
+        tb.filter((b) => b.status === "scheduled").forEach((b) => String(b.belt).split("/").forEach((bl) => beltBooked.add(kb(b.region || "", b.div, bl))));
+        const everOpen = new Set<string>(); tb.forEach((b) => { if (String(b.belt).split("/").some((bl) => WORLD.includes(bl))) everOpen.add((b.region || "") + "|" + b.div); });
+        // Golden Gloves graduates: anyone who has held a Golden Gloves belt (first in line for a world title shot)
+        const ggEver = new Set<string>(); tb.forEach((b) => { if (b.status === "done" && b.summary?.w != null && String(b.belt).split("/").some((bl) => GG.includes(bl))) ggEver.add(b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid)); });
+        // a Golden Gloves champion who reaches status 18 graduates: the belt goes vacant for the next man
+        for (const [key, h] of Object.entries(H)) {
+          const [reg, div, bl] = key.split("|"); if (!GG.includes(bl) || beltBooked.has(key)) continue;
+          const F = S[h.u]?.[h.k];
+          if (F && (F.status || 0) < WORLD_STATUS) continue;
+          const why = F ? "Golden Gloves champion reached status 18 and moved up to the world title picture" : "Golden Gloves champion retired";
+          const ins = await sb.from("vacancies").insert({ div, belt: bl, bout_id: h.bout, user_id: h.u, fid: h.k, reason: why });
+          if (ins.error) log.push(`vacate ${bl} ${div}: ${ins.error.message}`); else { delete H[key]; log.push(`title: ${bl} ${div}${reg ? " BK" : ""} vacated (${F ? nm(F) + " graduated" : "champion gone"})`); }
+        }
+        const holds = (reg: string, div: string, u: string, k: string, set: string[]) => set.filter((bl) => { const h = H[kb(reg, div, bl)]; return h && h.u === u && h.k === k; });
+        const pool: Record<string, any[]> = {};
+        for (const [u, d] of Object.entries(S) as any) {
+          if (!P[u]) continue;
+          for (const k of (d.roster || [])) {
+            const F = d[k]; if (!F || !F.div || F.retireAfter || F.deleteAfter) continue;
+            const reg = regOf(F); if (reg === "rk") continue; // Rookies has no belts
+            (pool[reg + "|" + F.div] ||= []).push({ u, k, F, gym: P[u].gym, reg, coast: coastOf(u, P[u].location) });
+          }
+        }
+        const isFree = (x: any) => !busy.has(pk(x.u, x.k)) && restOk(recent, pk(x.u, x.k), today, mins);
+        const order = (a: any, b: any) => (b.F.status || 0) - (a.F.status || 0) || (b.F.rating || 0) - (a.F.rating || 0) || Math.random() - .5;
+        const bookTitle = (a: any, b: any, date: string, belt: string) => {
+          const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG");
+          const v: any = C.pickVenue(C.venueTier(a.F.div, ra, rb, belt, 1, true)); v.tv = gg ? "tv" : C.broadcastTier(belt, 1, true);
+          rows.push({ fight_date: date, div: a.F.div, red_user: a.u, red_fid: a.k, blue_user: b.u, blue_fid: b.k, belt, rounds: a.reg === "bk" ? 25 : 12, region: a.reg || null, status: "scheduled", venue: v, bot_only: !!(P[a.u]?.is_bot && P[b.u]?.is_bot) });
+          for (const x of [a, b]) { busy.add(pk(x.u, x.k)); lastDate.set(pk(x.u, x.k), date); }
+          belt.split("/").forEach((bl) => beltBooked.add(kb(a.reg, a.F.div, bl)));
+          log.push(`title: ${belt} ${a.F.div}${a.reg ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
+        };
+        // best fair partner for a from list (different gym), or null
+        const partner = (a: any, list: any[]) => { const c = list.filter((b) => b !== a && b.gym !== a.gym && isFree(b) && fair(a, b)); c.sort((x, y) => gap(a, x) - gap(a, y) || order(x, y)); return c[0] || null; };
+        for (const [pkey, list] of Object.entries(pool)) {
+          const [reg, div] = pkey.split("|");
+          const date = humanNight(C, div, today, mins); if (!date) continue;
+          const due = (h: any) => addDays(h.date, DEFEND_DAYS) <= date;
+          const champOf = (bl: string) => { const h = H[kb(reg, div, bl)]; return h ? list.find((x) => x.u === h.u && x.k === h.k) : undefined; };
+          // --- world titles ---
+          const top = list.filter((x) => (x.F.status || 0) >= WORLD_STATUS);
+          if (everOpen.has(pkey) || top.length >= OPEN_COUNT) {
+            const worldHolder = (x: any) => holds(reg, div, x.u, x.k, WORLD).length > 0;
+            const contenders = () => top.filter((x) => isFree(x) && !worldHolder(x)).sort((a, b) => (ggEver.has(pk(b.u, b.k)) ? 1 : 0) - (ggEver.has(pk(a.u, a.k)) ? 1 : 0) || order(a, b));
+            // unification: two different world champions with 2+ defenses each
+            const champs = [...new Set(WORLD.map((bl) => champOf(bl)).filter(Boolean))] as any[];
+            const ready = champs.filter((c) => isFree(c) && WORLD.some((bl) => { const h = H[kb(reg, div, bl)]; return h && h.u === c.u && h.k === c.k && h.defenses >= UNIFY_DEFENSES && due(h) && !beltBooked.has(kb(reg, div, bl)); }));
+            if (ready.length >= 2 && fair(ready[0], ready[1])) {
+              const belts = [...holds(reg, div, ready[0].u, ready[0].k, WORLD), ...holds(reg, div, ready[1].u, ready[1].k, WORLD)].sort();
+              bookTitle(ready[0], ready[1], date, belts.join("/"));
+            }
+            for (const bl of WORLD) {
+              if (beltBooked.has(kb(reg, div, bl))) continue;
+              const h = H[kb(reg, div, bl)];
+              if (h) { // defense
+                const c = champOf(bl); if (!c || !isFree(c) || !due(h)) continue;
+                const mine = holds(reg, div, c.u, c.k, WORLD); if (mine.some((x) => beltBooked.has(kb(reg, div, x)))) continue;
+                const opp = partner(c, contenders()); if (!opp) { log.push(`title: no fair challenger for ${bl} ${div}${reg ? " BK" : ""} champion ${nm(c.F)}`); continue; }
+                bookTitle(c, opp, date, mine.join("/"));
+              } else { // vacant: the two best free contenders, Golden Gloves graduates first
+                const cs = contenders(); let done = false;
+                for (const a of cs) { const b = partner(a, cs); if (b) { bookTitle(a, b, date, bl); done = true; break; } }
+                if (!done && cs.length) log.push(`title: no fair pair for vacant ${bl} ${div}${reg ? " BK" : ""}`);
+              }
+            }
+          }
+          // --- Golden Gloves East and West (under status 18) ---
+          for (const bl of GG) {
+            if (beltBooked.has(kb(reg, div, bl))) continue;
+            const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) < WORLD_STATUS);
+            const h = H[kb(reg, div, bl)];
+            const cs = coast.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+            if (h) {
+              const c = champOf(bl); if (!c || !isFree(c) || !due(h)) continue;
+              const opp = partner(c, cs); if (opp) bookTitle(c, opp, date, bl);
+            } else {
+              for (const a of cs) { const b = partner(a, cs); if (b) { bookTitle(a, b, date, bl); break; } }
+            }
+          }
+        }
+      } catch (e) { log.push(`titles: ${(e as Error).message}`); }
       // humans first: the fairest bot in his division and region, preferring bots he hasn't fought and a different gym than last time
       unmatched = [];
       for (const h of free(false)) {

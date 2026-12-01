@@ -24,13 +24,13 @@ var RunnerLib = (() => {
   });
 
   // ../supabase/functions/league-runner/fight.ts
-  function fightOne(C, B, red, blue) {
+  function fightOne(C, B, red, blue, champ = null) {
     const FA = red.F, FB = blue.F, div = B.div, belt = B.belt || null, star = 1;
     const rR = FA.rating || 0, rB = FB.rating || 0;
-    const f = C.simulate(C.prepFighter(FA, FA, FB, div), C.prepFighter(FB, FA, FB, div), B.rounds || 12);
+    const f = C.simulate(C.prepFighter(FA, FA, FB, div), C.prepFighter(FB, FA, FB, div), B.rounds || 12, belt && champ != null ? { champ } : void 0);
     const r = f.result, how = r.decision ? r.type.toLowerCase() : `${r.type} in round ${r.round} (${C.fmt(r.t)})`;
     const score = f.bk && r.decision && f.bkScore ? `knockdowns ${f.bkScore.kd.join("-")}, stuns ${f.bkScore.stuns.join("-")}${f.bkScore.dmg ? `, damage ${f.bkScore.dmg.join("-")}` : ""}` : f.totals.map((t) => t.join("-")).join(", ");
-    const purse = C.boutPurses(rR, rB, belt, null, star);
+    const purse = C.boutPurses(rR, rB, belt, champ, star);
     const v = B.venue || { name: "", city: "", cap: 1e3, tier: "club", tv: "stream" };
     const att = C.attendanceFor(v, Math.max(rR, rB), belt, star);
     const tier = v.tv || "stream";
@@ -60,6 +60,50 @@ var RunnerLib = (() => {
     const result = B.bot_only ? null : full;
     const en = (f.rounds[f.rounds.length - 1] || {}).en || null;
     return { summary, result, full: B.bot_only ? full : null, mgr: B.bot_only ? null : mgr, after, en };
+  }
+
+  // ../supabase/functions/league-runner/titles.ts
+  var WORLD = ["WBC", "WBA", "WBO"];
+  var GG = ["GG East", "GG West"];
+  var WORLD_STATUS = 18;
+  var OPEN_COUNT = 6;
+  var DEFEND_DAYS = 14;
+  var UNIFY_DEFENSES = 2;
+  var WEST = /\b(washington|oregon|california|nevada|idaho|montana|wyoming|utah|arizona|new mexico|colorado|texas|oklahoma|kansas|nebraska|north dakota|south dakota|minnesota|iowa|missouri|arkansas|louisiana|alaska|hawaii)\b/i;
+  var EAST = /\b(maine|new hampshire|vermont|massachusetts|rhode island|connecticut|new york|new jersey|pennsylvania|delaware|maryland|virginia|west virginia|north carolina|south carolina|georgia|florida|alabama|mississippi|tennessee|kentucky|ohio|michigan|indiana|illinois|wisconsin|district of columbia)\b/i;
+  function coastOf(uid, location) {
+    const l = location || "";
+    if (WEST.test(l) && !/west virginia/i.test(l)) return "GG West";
+    if (EAST.test(l)) return "GG East";
+    let h = 0;
+    for (const c of uid) h = h * 31 + c.charCodeAt(0) >>> 0;
+    return h % 2 ? "GG West" : "GG East";
+  }
+  function holdersFrom(titleBouts, vacancies) {
+    const H = {};
+    const vac = new Set(vacancies.map((v) => v.bout_id + "|" + v.belt));
+    const sorted = titleBouts.filter((b) => b.status === "done" && b.belt && b.summary && b.summary.w != null).sort((a, b) => a.fight_date.localeCompare(b.fight_date) || a.id - b.id);
+    for (const b of sorted) {
+      const w = b.summary.w === 0, u = w ? b.red_user : b.blue_user, k = w ? b.red_fid : b.blue_fid;
+      for (const bl of String(b.belt).split("/")) {
+        const key = (b.region || "") + "|" + b.div + "|" + bl, cur = H[key];
+        H[key] = cur && cur.u === u && cur.k === k ? { ...cur, bout: b.id, date: b.fight_date, defenses: cur.defenses + 1 } : { u, k, bout: b.id, date: b.fight_date, defenses: 0 };
+      }
+    }
+    for (const [key, h] of Object.entries(H)) {
+      const bl = key.split("|")[2];
+      if (vac.has(h.bout + "|" + bl)) delete H[key];
+    }
+    return H;
+  }
+  function champSide(B, H) {
+    if (!B.belt) return null;
+    const has = (u, k) => String(B.belt).split("/").some((bl) => {
+      const h = H[(B.region || "") + "|" + B.div + "|" + bl];
+      return h && h.u === u && h.k === k;
+    });
+    const r = has(B.red_user, B.red_fid), l = has(B.blue_user, B.blue_fid);
+    return r && !l ? 0 : l && !r ? 1 : null;
   }
 
   // ../supabase/functions/league-runner/botgen.ts
@@ -530,19 +574,18 @@ var RunnerLib = (() => {
       const vac = await sb.rpc("vacate_retired_champs");
       if (vac.error) log.push("vacate: " + vac.error.message);
       else vacated = (vac.data || []).length;
-      const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off"));
+      const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off,location"));
       const P = Object.fromEntries(profs.map((p) => [p.id, p]));
       const states = await all(() => sb.from("gym_state").select("user_id,data"));
       const S = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
       if (!bookOnly && !quick) {
+        const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
+        const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
+        let H0 = holdersFrom(tb0, vac0);
         const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", upto && upto < today ? upto : today).order("fight_date").order("id"));
         for (const B of due) {
           if (ran >= MAX_FIGHTS) {
             leftDue++;
-            continue;
-          }
-          if (B.belt) {
-            log.push(`bout ${B.id}: title fight, left for the commissioner`);
             continue;
           }
           const FA = S[B.red_user]?.[B.red_fid], FB = S[B.blue_user]?.[B.blue_fid];
@@ -553,7 +596,7 @@ var RunnerLib = (() => {
           try {
             const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), FB) || FA.plan } : FA;
             const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), FA) || FB.plan } : FB;
-            const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" });
+            const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" }, champSide(B, H0));
             [[B.red_user, FA, 0], [B.blue_user, FB, 1]].forEach(([u, F0, i]) => {
               if (!P[u]?.is_bot) return;
               const A = o.after[i];
@@ -568,6 +611,11 @@ var RunnerLib = (() => {
             }
             if (data === "done") {
               ran++;
+              if (B.belt) {
+                tb0.push({ ...B, status: "done", summary: o.summary });
+                H0 = holdersFrom(tb0, vac0);
+                log.push(`title: bout ${B.id} (${B.belt}, ${B.div}${B.region ? " BK" : ""}) ${o.summary.w == null ? "draw" : "won by " + nm(o.summary.w === 0 ? FA : FB)}`);
+              }
               if (o.full) {
                 try {
                   await sb.from("bouts").update({ result_z: await gz(o.full) }).eq("id", B.id);
@@ -622,7 +670,7 @@ var RunnerLib = (() => {
       }
       if (leftDue === 0 && (quick || bookOnly || mins >= 22 * 60 + 40)) {
         const midnight = !quick;
-        const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date").eq("status", "scheduled"));
+        const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date,belt").eq("status", "scheduled"));
         const busy = /* @__PURE__ */ new Set();
         open.forEach((b) => {
           busy.add(pk(b.red_user, b.red_fid));
@@ -636,7 +684,7 @@ var RunnerLib = (() => {
           });
         });
         open.forEach((b) => {
-          if (b.bot_only && b.fight_date > today) {
+          if (b.bot_only && !b.belt && b.fight_date > today) {
             bump.set(pk(b.red_user, b.red_fid), { id: b.id, partner: pk(b.blue_user, b.blue_fid), date: b.fight_date });
             bump.set(pk(b.blue_user, b.blue_fid), { id: b.id, partner: pk(b.red_user, b.red_fid), date: b.fight_date });
           }
@@ -910,6 +958,143 @@ var RunnerLib = (() => {
         const AP = (F) => ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, k) => t + (+F[k] || 0), 0);
         const fair = (a, b) => Math.abs(AP(a.F) - AP(b.F)) <= 1;
         const gap = (a, b) => Math.abs((a.F.status || 0) - (b.F.status || 0)) * 100 + Math.abs((a.F.rating || 0) - (b.F.rating || 0));
+        if (midnight) try {
+          const tb = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).neq("status", "cancelled"));
+          const vacs = (await sb.from("vacancies").select("belt,bout_id")).data || [];
+          const H = holdersFrom(tb, vacs);
+          const kb = (reg, div, bl) => reg + "|" + div + "|" + bl;
+          const beltBooked = /* @__PURE__ */ new Set();
+          tb.filter((b) => b.status === "scheduled").forEach((b) => String(b.belt).split("/").forEach((bl) => beltBooked.add(kb(b.region || "", b.div, bl))));
+          const everOpen = /* @__PURE__ */ new Set();
+          tb.forEach((b) => {
+            if (String(b.belt).split("/").some((bl) => WORLD.includes(bl))) everOpen.add((b.region || "") + "|" + b.div);
+          });
+          const ggEver = /* @__PURE__ */ new Set();
+          tb.forEach((b) => {
+            if (b.status === "done" && b.summary?.w != null && String(b.belt).split("/").some((bl) => GG.includes(bl))) ggEver.add(b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid));
+          });
+          for (const [key2, h] of Object.entries(H)) {
+            const [reg, div, bl] = key2.split("|");
+            if (!GG.includes(bl) || beltBooked.has(key2)) continue;
+            const F = S[h.u]?.[h.k];
+            if (F && (F.status || 0) < WORLD_STATUS) continue;
+            const why = F ? "Golden Gloves champion reached status 18 and moved up to the world title picture" : "Golden Gloves champion retired";
+            const ins = await sb.from("vacancies").insert({ div, belt: bl, bout_id: h.bout, user_id: h.u, fid: h.k, reason: why });
+            if (ins.error) log.push(`vacate ${bl} ${div}: ${ins.error.message}`);
+            else {
+              delete H[key2];
+              log.push(`title: ${bl} ${div}${reg ? " BK" : ""} vacated (${F ? nm(F) + " graduated" : "champion gone"})`);
+            }
+          }
+          const holds = (reg, div, u, k, set) => set.filter((bl) => {
+            const h = H[kb(reg, div, bl)];
+            return h && h.u === u && h.k === k;
+          });
+          const pool = {};
+          for (const [u, d] of Object.entries(S)) {
+            if (!P[u]) continue;
+            for (const k of d.roster || []) {
+              const F = d[k];
+              if (!F || !F.div || F.retireAfter || F.deleteAfter) continue;
+              const reg = regOf(F);
+              if (reg === "rk") continue;
+              (pool[reg + "|" + F.div] ||= []).push({ u, k, F, gym: P[u].gym, reg, coast: coastOf(u, P[u].location) });
+            }
+          }
+          const isFree = (x) => !busy.has(pk(x.u, x.k)) && restOk(recent, pk(x.u, x.k), today, mins);
+          const order = (a, b) => (b.F.status || 0) - (a.F.status || 0) || (b.F.rating || 0) - (a.F.rating || 0) || Math.random() - 0.5;
+          const bookTitle = (a, b, date, belt) => {
+            const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG");
+            const v = C.pickVenue(C.venueTier(a.F.div, ra, rb, belt, 1, true));
+            v.tv = gg ? "tv" : C.broadcastTier(belt, 1, true);
+            rows.push({ fight_date: date, div: a.F.div, red_user: a.u, red_fid: a.k, blue_user: b.u, blue_fid: b.k, belt, rounds: a.reg === "bk" ? 25 : 12, region: a.reg || null, status: "scheduled", venue: v, bot_only: !!(P[a.u]?.is_bot && P[b.u]?.is_bot) });
+            for (const x of [a, b]) {
+              busy.add(pk(x.u, x.k));
+              lastDate.set(pk(x.u, x.k), date);
+            }
+            belt.split("/").forEach((bl) => beltBooked.add(kb(a.reg, a.F.div, bl)));
+            log.push(`title: ${belt} ${a.F.div}${a.reg ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
+          };
+          const partner = (a, list) => {
+            const c = list.filter((b) => b !== a && b.gym !== a.gym && isFree(b) && fair(a, b));
+            c.sort((x, y) => gap(a, x) - gap(a, y) || order(x, y));
+            return c[0] || null;
+          };
+          for (const [pkey, list] of Object.entries(pool)) {
+            const [reg, div] = pkey.split("|");
+            const date = humanNight(C, div, today, mins);
+            if (!date) continue;
+            const due = (h) => addDays(h.date, DEFEND_DAYS) <= date;
+            const champOf = (bl) => {
+              const h = H[kb(reg, div, bl)];
+              return h ? list.find((x) => x.u === h.u && x.k === h.k) : void 0;
+            };
+            const top = list.filter((x) => (x.F.status || 0) >= WORLD_STATUS);
+            if (everOpen.has(pkey) || top.length >= OPEN_COUNT) {
+              const worldHolder = (x) => holds(reg, div, x.u, x.k, WORLD).length > 0;
+              const contenders = () => top.filter((x) => isFree(x) && !worldHolder(x)).sort((a, b) => (ggEver.has(pk(b.u, b.k)) ? 1 : 0) - (ggEver.has(pk(a.u, a.k)) ? 1 : 0) || order(a, b));
+              const champs = [...new Set(WORLD.map((bl) => champOf(bl)).filter(Boolean))];
+              const ready = champs.filter((c) => isFree(c) && WORLD.some((bl) => {
+                const h = H[kb(reg, div, bl)];
+                return h && h.u === c.u && h.k === c.k && h.defenses >= UNIFY_DEFENSES && due(h) && !beltBooked.has(kb(reg, div, bl));
+              }));
+              if (ready.length >= 2 && fair(ready[0], ready[1])) {
+                const belts = [...holds(reg, div, ready[0].u, ready[0].k, WORLD), ...holds(reg, div, ready[1].u, ready[1].k, WORLD)].sort();
+                bookTitle(ready[0], ready[1], date, belts.join("/"));
+              }
+              for (const bl of WORLD) {
+                if (beltBooked.has(kb(reg, div, bl))) continue;
+                const h = H[kb(reg, div, bl)];
+                if (h) {
+                  const c = champOf(bl);
+                  if (!c || !isFree(c) || !due(h)) continue;
+                  const mine = holds(reg, div, c.u, c.k, WORLD);
+                  if (mine.some((x) => beltBooked.has(kb(reg, div, x)))) continue;
+                  const opp = partner(c, contenders());
+                  if (!opp) {
+                    log.push(`title: no fair challenger for ${bl} ${div}${reg ? " BK" : ""} champion ${nm(c.F)}`);
+                    continue;
+                  }
+                  bookTitle(c, opp, date, mine.join("/"));
+                } else {
+                  const cs = contenders();
+                  let done = false;
+                  for (const a of cs) {
+                    const b = partner(a, cs);
+                    if (b) {
+                      bookTitle(a, b, date, bl);
+                      done = true;
+                      break;
+                    }
+                  }
+                  if (!done && cs.length) log.push(`title: no fair pair for vacant ${bl} ${div}${reg ? " BK" : ""}`);
+                }
+              }
+            }
+            for (const bl of GG) {
+              if (beltBooked.has(kb(reg, div, bl))) continue;
+              const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) < WORLD_STATUS);
+              const h = H[kb(reg, div, bl)];
+              const cs = coast.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+              if (h) {
+                const c = champOf(bl);
+                if (!c || !isFree(c) || !due(h)) continue;
+                const opp = partner(c, cs);
+                if (opp) bookTitle(c, opp, date, bl);
+              } else {
+                for (const a of cs) {
+                  const b = partner(a, cs);
+                  if (b) {
+                    bookTitle(a, b, date, bl);
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        } catch (e) {
+          log.push(`titles: ${e.message}`);
+        }
         unmatched = [];
         for (const h of free(false)) {
           if (h.F.deleteAfter) continue;
