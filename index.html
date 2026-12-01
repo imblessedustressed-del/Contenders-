@@ -385,6 +385,7 @@ body.hofOpen{overflow:hidden}
 .gdMq{display:block;overflow:hidden;white-space:nowrap}.gdMqT{display:inline-block;padding-left:100%;animation:gdMq 12s linear infinite;will-change:transform}.gdMqR .gdMqT{animation-direction:reverse}@keyframes gdMq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 .dcBotAv{background:#2b2d31;border:2px solid #57f287;font-size:20px;display:flex;align-items:center;justify-content:center}.dcAvS.dcBotAv{font-size:13px}.dcBotTag{background:#5865f2!important;color:#fff!important}
 .gymDesc img{max-width:100%;height:auto}.gymDesc table{max-width:100%}.gymDesc a::after{content:" \2197";font-size:.85em}.gymDescCtl{margin-top:4px}
+.champN{color:#b8860b!important;font-weight:bold}.legendB{background:#4b1d6e;color:#f2c94c;font-size:10px;font-weight:900;padding:1px 5px;border-radius:3px;letter-spacing:1px}.tdesk{border:2px solid #b8860b;border-radius:6px;padding:8px 12px;margin:10px 0;background:#fffaf0}.tdesk h3{margin:0 0 6px;color:#8a6200}.tdesk button{margin:2px 4px 2px 0}
 </style>
 </head>
 <body>
@@ -986,7 +987,7 @@ function condText(x,after){
 /* ================= SHARED DATA (Supabase: accounts, forums, messages) ================= */
 cleanSlate();
 const SB_URL='https://ojsphhzgzbxmnfcbitqb.supabase.co',SB_KEY='sb_publishable_SWO9WhiSkoVhflY5CmY08A_hlqCEJSi';
-const BUILD='1796168134';
+const BUILD='1796168846';
 /* A tab left open on an older build must not save over newer data: if the site has been updated, reload before anything else is saved. */
 let staleBuild=false;
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
@@ -3098,7 +3099,9 @@ function reignLine(uid,fid){const h=heldBelts(uid,fid),by={};h.forEach(x=>(by[x.
 /* Star power (owner-approved, Nov 2026): each career title-fight win +10% (max +200% at 20), holding 2 belts x1.5, all 3 x2.5. The bigger star sets the pot. */
 function starPower(uid,fid){const w=Math.min(20,titleWins(uid,fid)),h=heldBelts(uid,fid),by={};h.forEach(x=>by[x.div]=(by[x.div]||0)+1);const most=Math.max(0,...Object.values(by));
   return(1+.1*w)*(most>=3?2.5:most>=2?1.5:1)}
-const recTitles=(uid,fid)=>{const t=[reignLine(uid,fid),champLine(uid,fid)].filter(Boolean).join(', ');return t?`, <b>${esc(t)}</b>!`:'.'};
+/* "WBC champion since 2027-02-01, 3 defenses" for every belt he holds now */
+function reignSince(uid,fid){const out=[];heldBelts(uid,fid).forEach(({div,belt})=>{let since=null,n=0;bouts.filter(b=>b.status==='done'&&b.belt&&b.summary&&b.summary.w!=null&&(b.region==='bk'?'BK ':'')+b.div===div&&b.belt.split('/').includes(belt)).sort((a,b)=>a.fight_date.localeCompare(b.fight_date)||a.id-b.id).forEach(b=>{const w=b.summary.w===0,me=(w?b.red_user:b.blue_user)===uid&&(w?b.red_fid:b.blue_fid)===fid;if(me){if(since==null){since=b.fight_date;n=0}else n++}else since=null});if(since)out.push(`${belt==='Crown'?'Contenders Crown':belt.replace(/^GG /,'Golden Gloves ')} champion since ${since}, ${n} defense${n===1?'':'s'}`)});return out.join('; ')}
+const recTitles=(uid,fid)=>{const F=((cards[uid]||{}).fighters||[]).find(x=>x.id===fid),t=[legendOf(uid,fid,F)?'a Contenders Legend':'',reignLine(uid,fid),champLine(uid,fid),reignSince(uid,fid)].filter(Boolean).join(', ');return t?`, <b>${esc(t)}</b>!`:'.'};
 /* Weight on a public profile: the rumor only before his debut. After that, only whether he's over or under; otherwise he makes the limit. */
 function weightNote(n,div,w,mw,fights){
   if(!fights)return`${n} is rumored to weigh about ${w} pounds (${Math.round(w*.4536)} kilograms).`;
@@ -3577,6 +3580,7 @@ function pubHTML(side){
   <p>${n} stands ${ht(HT(F))} (${cm(HT(F))} centimeters) tall. He fights for the <a data-go="gym">${esc(myGym())}</a> gym${F.home?` out of ${esc(F.home)}`:''} and is ranked #${frankOf(side)} in the <a data-go="${frankGo(F)}">${esc(divOf(F))}weight</a> division (${REG_NAME(normReg(F.region))}).</p>
   <p>${myBout(side)?`${n}'s next bout: ${boutLine(myBout(side))}`:`${n} has no bouts scheduled.`}</p>
   <p>${weightNote(n,divOf(F),natWeight(F),minWeight(F),F.rec[0]+F.rec[1]+F.rec[2])}</p>
+  ${titleDeskHTML(side)}
   <hr><h2>${n}'s Record</h2>
   <p>${n}'s record is ${F.rec[0]}-${F.rec[1]}-${F.rec[2]} (${F.rec[3]}/${F.rec[1]})${recTitles(ME,side)}<br>
   His current <a data-go="help">rating</a> is ${F.rating||0} and his <a data-go="help">status</a> is ${F.status||0}.<br>His career earnings are ${money(F.earn)}.<br>${fanLine(F)}</p>
@@ -3980,7 +3984,7 @@ function p4pHTML(arg){
   const weeks=Object.keys(PR).sort().reverse(),wk=weeks.includes(warg)?warg:weeks[0];
   const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
   const mv=r=>r.prev==null?'<span class="p4pNew">NEW</span>':r.prev>r.rank?`<span class="p4pUp">&#9650; ${r.prev-r.rank}</span>`:r.prev<r.rank?`<span class="p4pDn">&#9660; ${r.rank-r.prev}</span>`:'<span class="mute">&#8212;</span>';
-  const rows=(PR[wk]||[]).map(r=>`<tr><td class="p4pRk">${r.rank}</td><td>${mv(r)}</td><td><a data-go="opub:${r.user_id}:${encN(r.fid)}"><b>${esc(r.name)}</b></a>${r.nick?` <span class="mute">"${esc(r.nick.trim())}"</span>`:''}<br><a class="small" data-go="gympub:${r.user_id}">${esc(r.gym||'')}</a></td><td>${esc(r.div)}weight</td><td>${r.w}-${r.l}-${r.d}<br><span class="small mute">${r.ko} KO</span></td><td>${r.rating}(${r.status})</td><td class="small">${(+r.score).toFixed(1)}</td></tr>`).join('');
+  const rows=(PR[wk]||[]).map(r=>`<tr><td class="p4pRk">${r.rank}</td><td>${mv(r)}</td><td><a data-go="opub:${r.user_id}:${encN(r.fid)}"${beltsOf(r.user_id,r.fid).length?' class="champN"':''}><b>${esc(r.name)}</b></a>${beltsOf(r.user_id,r.fid).length?' '+BELT_ICON:''}${r.nick?` <span class="mute">"${esc(r.nick.trim())}"</span>`:''}<br><a class="small" data-go="gympub:${r.user_id}">${esc(r.gym||'')}</a></td><td>${esc(r.div)}weight</td><td>${r.w}-${r.l}-${r.d}<br><span class="small mute">${r.ko} KO</span></td><td>${r.rating}(${r.status})</td><td class="small">${(+r.score).toFixed(1)}</td></tr>`).join('');
   return`<h1>${reg?'Bare Knuckles ':''}Pound for Pound</h1><p class="small">Region: ${reg?'<a data-go="p4p">Contenders</a> | <b>Bare Knuckles</b>':'<b>Contenders</b> | <a data-go="p4p:bk">Bare Knuckles</a>'}</p><p class="news">The ten best fighters in ${reg?'Bare Knuckles':'Contenders'}, regardless of weight class.${wk?` Week of ${fmt(wk)}.`:''}</p>
   ${weeks.length>1?`<p class="small">Earlier weeks: ${weeks.slice(0,12).map(w=>w===wk?`<b>${fmt(w)}</b>`:`<a data-go="p4p:${RP}${w}">${fmt(w)}</a>`).join(' &middot; ')}</p>`:''}
   ${rows?`<table class="plain p4p"><tr><th>#</th><th></th><th>Fighter</th><th>Division</th><th>Record</th><th>Rating</th><th>Points</th></tr>${rows}</table>`:'<p>No fighter qualifies yet. Check back after the next fight night.</p>'}
@@ -3991,17 +3995,43 @@ function p4pHTML(arg){
   <li><b>Loss:</b> minus 3, and more if he lost to a lower-rated man.</li>
   <li><b>Standing:</b> plus twice his current rating, his status and his winning streak.</li></ul>
   <p class="small">Ties go to the higher rating, then the better win percentage, then more knockouts, then the more recent fight.</p>`}
+/* Title Desk (owner, Dec 1, 2026): champions choose challengers and call each other out; top-5 contenders challenge for a belt */
+const WORLD_B=['WBC','WBA','WBO'],ALL_B=[...WORLD_B,'Crown'];let TREQ=null,TREQ_AT=0,TOPT={};
+function loadTreq(){if(!SB||Date.now()-TREQ_AT<60000)return;TREQ_AT=Date.now();SB.from('title_requests').select('id,kind,div,region,belt,from_user,from_fid,to_user,to_fid,status,created_at').in('status',['pending','accepted']).then(({data})=>{const sig=JSON.stringify(data||[]);if(sig!==JSON.stringify(TREQ||[])){TREQ=data||[];render()}})}
+const legendOf=(uid,fid,F)=>(F&&(F.status||0)>=28)&&bouts.some(b=>b.status==='done'&&/Crown/.test(b.belt||'')&&b.summary&&b.summary.w!=null&&(b.summary.w===0?b.red_user===uid&&b.red_fid===fid:b.blue_user===uid&&b.blue_fid===fid));
+function titleDeskHTML(side){const F=FTR(side);if(!F||!ME)return'';const reg=normReg(F.region);if(reg==='rk')return'';loadTreq();
+  const div=divOf(F),key=(reg==='bk'?'BK ':'')+div,m=currentChamps()[key]||{},mine=ALL_B.filter(b=>m[b]&&m[b].uid===ME&&m[b].fid===side),R=(TREQ||[]).filter(r=>r.div===div&&(r.region||'')===reg);
+  const nmOf=(u,f)=>esc(fName(u,f)),out=[];
+  if(mine.length){
+    const others=WORLD_B.filter(b=>m[b]&&!(m[b].uid===ME&&m[b].fid===side));
+    const inc=R.filter(r=>r.kind==='callout'&&r.status==='pending'&&r.to_user===ME&&r.to_fid===side);
+    const chal=R.filter(r=>r.kind==='challenge'&&r.status==='pending'&&r.to_user===ME&&r.to_fid===side);
+    const pick=R.find(r=>r.kind==='pick'&&r.status==='pending'&&r.from_user===ME&&r.from_fid===side);
+    const opt=TOPT[side];
+    out.push(`<p><b>${esc(mine.join(' / '))} champion.</b> He defends about every two weeks (the Contenders Crown every four). Every second defense is against the mandatory #1 contender; for the others you choose his challenger from the top 5, or the league books the #1 after 48 hours.</p>`);
+    if(pick)out.push(`<p>Your pick for the next defense: <b>${nmOf(pick.to_user,pick.to_fid)}</b>.</p>`);
+    if(opt)out.push(opt.length?`<table class="plain"><tr><th>#</th><th>Contender</th><th>Gym</th><th>Rating (Status)</th><th></th></tr>${opt.slice(0,5).map(o=>`<tr><td>${o.rnk}</td><td><a data-go="opub:${o.uid}:${encN(o.fid)}">${esc(o.name)}</a></td><td>${esc(o.gym)}</td><td>${o.rating} (${o.status})</td><td>${o.fair?`<button data-tpk="${esc(side)}|${o.uid}|${esc(o.fid)}">Pick him</button>`:'<span class="small mute">not a fair match</span>'}</td></tr>`).join('')}</table>`:'<p class="small mute">No contenders at status 18+ yet.</p>');
+    else out.push(`<p><button data-topt="${esc(side)}">Choose your next challenger</button></p>`);
+    if(chal.length)out.push(`<p class="small">Challenges waiting: ${chal.map(r=>`${nmOf(r.from_user,r.from_fid)} (${esc(r.belt)}, ${esc(r.created_at.slice(0,10))})`).join(', ')}. A challenge not faced within 4 weeks is ordered by the league.</p>`);
+    if(inc.length)out.push(inc.map(r=>`<p><b>${nmOf(r.from_user,r.from_fid)}</b> has called you out for a unification fight. <button data-tans="${r.id}|1">Accept</button> <button data-tans="${r.id}|0">Decline</button></p>`).join(''));
+    if(others.length&&!mine.includes('Crown'))out.push(`<p>${others.map(b=>`<button data-tco="${esc(side)}|${b}">Call out the ${b} champion ${nmOf(m[b].uid,m[b].fid)}</button>`).join(' ')}</p><p class="small mute">A call-out needs one defense first. If you both reach 2 defenses, the league orders the unification fight anyway.</p>`);
+  }else if((F.status||0)>=18){
+    const held=ALL_B.filter(b=>m[b]);
+    if(held.length)out.push(`<p>Top-5 contenders can challenge a champion. The champion must face a challenge within 4 weeks, or the league orders the fight.</p><p>${held.map(b=>`<button data-tch="${esc(side)}|${b}">Challenge for the ${b==='Crown'?'Contenders Crown':b+' title'}</button>`).join(' ')}</p>`);
+  }
+  return out.length?`<div class="tdesk"><h3>🏆 Title Desk</h3>${out.join('')}<p class="small" id="tdMsg"></p></div>`:''}
+async function titleAct(fn,args){const el=$('#tdMsg');try{const{data,error}=await SB.rpc(fn,args);if(error)throw error;if(el)el.textContent=data||'Done.';TREQ_AT=0;loadTreq()}catch(e){if(el)el.textContent=(e.message||'Something went wrong').replace(/^.*?:\s*/,'')}}
 function champsHTML(arg){const reg=arg==='bk'?'bk':'',P=reg?'BK ':'';
-  return`<h1>${reg?'Bare Knuckles ':''}Champions</h1><p class="small">Region: ${reg?'<a data-go="champs">Contenders</a> | <b>Bare Knuckles</b>':'<b>Contenders</b> | <a data-go="champs:bk">Bare Knuckles</a>'}</p><table class="grid"><tr><th>Division</th>${BELTS.map(b=>`<th>${b}</th>`).join('')}</tr>
-  ${(()=>{const m=currentChamps();return DIVS.map(([d])=>`<tr><td>${d}weight</td>${BELTS.map(b=>{const c=m[P+d]&&m[P+d][b];return`<td>${c?`<a data-go="opub:${c.uid}:${encN(c.fid)}">${esc(fName(c.uid,c.fid))}</a><br><span class="small">${esc(gymOf(c.uid))}</span>${champRetired(c)?`<br><span class="small cr">${RETIRED_CHAMP_NOTE}</span>`:''}`:'<span class="mute">vacant</span>'}</td>`}).join('')}</tr>`).join('')})()}</table>
-  <p class="small mute">Win a WBC, WBA or WBO title fight to fill a belt. A champion who retires keeps his belt only until the next scheduling run; if he hasn't been brought back by then, the belt is vacated, he loses his win streak, and a fight for the vacant title is scheduled. A fighter with a bout scheduled is under contract: he can't retire until that fight is over.</p>`;
+  return`<h1>${reg?'Bare Knuckles ':''}Champions</h1><p class="small">Region: ${reg?'<a data-go="champs">Contenders</a> | <b>Bare Knuckles</b>':'<b>Contenders</b> | <a data-go="champs:bk">Bare Knuckles</a>'}</p><table class="grid"><tr><th>Division</th>${[...BELTS,'Crown'].map(b=>`<th>${b==='Crown'?'&#9813; Crown':b}</th>`).join('')}</tr>
+  ${(()=>{const m=currentChamps();return DIVS.map(([d])=>`<tr><td>${d}weight</td>${[...BELTS,'Crown'].map(b=>{const c=m[P+d]&&m[P+d][b];return`<td>${c?`<a data-go="opub:${c.uid}:${encN(c.fid)}">${esc(fName(c.uid,c.fid))}</a><br><span class="small">${esc(gymOf(c.uid))}</span>${champRetired(c)?`<br><span class="small cr">${RETIRED_CHAMP_NOTE}</span>`:''}`:'<span class="mute">vacant</span>'}</td>`}).join('')}</tr>`).join('')})()}</table>
+  <p class="small mute">World titles open in a division once 6 fighters reach status 18. Win all three and beat the #1 contender to win the &#9813; Contenders Crown; reach status 28 while holding it and you're a Legend. Golden Gloves East and West belts are for fighters under status 18. Win a WBC, WBA or WBO title fight to fill a belt. A champion who retires keeps his belt only until the next scheduling run; if he hasn't been brought back by then, the belt is vacated, he loses his win streak, and a fight for the vacant title is scheduled. A fighter with a bout scheduled is under contract: he can't retire until that fight is over.</p>`;
 }
 const BELT_ICON=`<svg class="belt" viewBox="0 0 58 30"><rect x="1" y="11" width="56" height="9" rx="2" fill="#7a1a1a" stroke="#3d0b0b"/><ellipse cx="29" cy="15.5" rx="15" ry="13" fill="#e8b923" stroke="#8a6200" stroke-width="1.5"/><ellipse cx="29" cy="15.5" rx="10" ry="8.5" fill="#f6d65c" stroke="#a87800"/><path d="M23 13 l3 -4 l3 3 l3 -3 l3 4 v4 h-12z" fill="#b8860b"/><rect x="5" y="13" width="6" height="5" rx="1" fill="#e8b923"/><rect x="47" y="13" width="6" height="5" rx="1" fill="#e8b923"/></svg>`;
 /* world title belts by sanctioning body (original art): a fight for unified belts lists them in bouts.belt as "WBA/WBC" and shows each one */
-const ORG_BELT={'GG East':['#b8860b','#6b4e0a','#fff3c4'],'GG West':['#b8860b','#6b4e0a','#fff3c4'],WBC:['#1f7a3a','#0d4a20','#e8b923'],WBA:['#1b1b1b','#000','#e8b923'],WBO:['#8c1c24','#4a0a10','#d9dde3']};
+const ORG_BELT={Crown:['#4b1d6e','#24083a','#f2c94c'],'GG East':['#b8860b','#6b4e0a','#fff3c4'],'GG West':['#b8860b','#6b4e0a','#fff3c4'],WBC:['#1f7a3a','#0d4a20','#e8b923'],WBA:['#1b1b1b','#000','#e8b923'],WBO:['#8c1c24','#4a0a10','#d9dde3']};
 function orgBelt(org,bk){let[st,sd,pl]=ORG_BELT[org]||['#7a1a1a','#3d0b0b','#e8b923'];if(bk){sd=st;st='#5a3a1e'} // Bare Knuckles belts: raw leather strap, the body's color on the plate
-  return`<svg class="belt" viewBox="0 0 58 30" aria-label="${esc(org)} title"><title>${bk?'Bare Knuckles ':''}${/^GG /.test(org)?'Golden Gloves '+esc(org.slice(3)):esc(org)+' world'} title</title><rect x="1" y="11" width="56" height="9" rx="2" fill="${st}" stroke="${sd}"/>${[6,12,46,52].map(x=>`<circle cx="${x}" cy="15.5" r="1.6" fill="${pl}"/>`).join('')}<ellipse cx="29" cy="15.5" rx="15" ry="13" fill="${pl}" stroke="#6b5000" stroke-width="1.5"/><ellipse cx="29" cy="15.5" rx="11" ry="9" fill="${st}" stroke="${pl}"/><text x="29" y="18.6" font-size="8" font-weight="900" text-anchor="middle" fill="${pl}" font-family="Verdana,sans-serif">${/^GG /.test(org)?'GG':esc(org)}</text>${bk?`<text x="29" y="29.5" font-size="5.5" font-weight="900" text-anchor="middle" fill="#3a2410" font-family="Verdana,sans-serif">BK</text>`:''}</svg>`}
-const beltOrgs=b=>b&&b.belt?String(b.belt).split('/').map(x=>x.replace(/^BK\s*/i,'').trim()).map(x=>/^GG /i.test(x)?x:x.toUpperCase()).filter(Boolean):[];
+  return`<svg class="belt" viewBox="0 0 58 30" aria-label="${esc(org)} title"><title>${bk?'Bare Knuckles ':''}${/^GG /.test(org)?'Golden Gloves '+esc(org.slice(3))+' title':org==='Crown'?'The Contenders Crown':esc(org)+' world title'}</title><rect x="1" y="11" width="56" height="9" rx="2" fill="${st}" stroke="${sd}"/>${[6,12,46,52].map(x=>`<circle cx="${x}" cy="15.5" r="1.6" fill="${pl}"/>`).join('')}<ellipse cx="29" cy="15.5" rx="15" ry="13" fill="${pl}" stroke="#6b5000" stroke-width="1.5"/><ellipse cx="29" cy="15.5" rx="11" ry="9" fill="${st}" stroke="${pl}"/><text x="29" y="18.6" font-size="8" font-weight="900" text-anchor="middle" fill="${pl}" font-family="Verdana,sans-serif">${/^GG /.test(org)?'GG':org==='Crown'?'&#9813;':esc(org)}</text>${bk?`<text x="29" y="29.5" font-size="5.5" font-weight="900" text-anchor="middle" fill="#3a2410" font-family="Verdana,sans-serif">BK</text>`:''}</svg>`}
+const beltOrgs=b=>b&&b.belt?String(b.belt).split('/').map(x=>x.replace(/^BK\s*/i,'').trim()).map(x=>/^GG /i.test(x)||/^crown$/i.test(x)?(/^crown$/i.test(x)?'Crown':x):x.toUpperCase()).filter(Boolean):[];
 const beltsHTML=b=>{const o=beltOrgs(b),bk=b&&(b.region==='bk'||/^BK\b/i.test(b.belt||''));return o.length?`<span class="beltRow">${o.map(x=>orgBelt(x,bk)).join('')}</span>`:''};
 /* League week (owner, Nov 22, 2026): Week 1 = the league's first week, Monday Nov 9, 2026; a new week starts every Monday (Central time) */
 const leagueWeek=()=>{const d=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});return Math.max(1,Math.floor((Date.parse(d+'T12:00:00Z')-Date.parse('2026-11-09T12:00:00Z'))/604800000)+1)};
@@ -4019,7 +4049,7 @@ function frankHTML(arg){
   <button id="rkGo">Rankings</button></div><hr>
   <h1 class="center rkh">${esc(div)}weight Rankings in ${REG_NAME(reg)} after Week ${wk}</h1>${needDB()}
   ${rows.length?`<table class="wranks"><tr><th>Rank</th><th>Fighter</th><th>Location</th><th>Record</th><th>KOs</th><th>Rating (Status)</th><th>Manager</th></tr>
-  ${rows.map((x,i)=>`<tr><td>${i+1}.</td><td>${x.t?BELT_ICON+'<br>':''}<a data-go="opub:${x.uid}:${encN(x.f.id)}">${esc(x.f.name)}</a>${STAR(x.t>0)}</td><td>${esc(x.f.home||x.m.loc||'')}</td><td>${x.r[0]}-${x.r[1]}-${x.r[2]}</td><td>${x.r[3]}</td><td>${x.f.rating||0} (${x.f.status||0})</td><td><a data-go="gympub:${x.uid}">${esc(x.m.gym)}</a>${x.m.bot&&seeBots()?' <span class="small mute">(bot)</span>':''}</td></tr>`).join('')}</table>`:
+  ${rows.map((x,i)=>`<tr><td>${i+1}.</td><td>${x.t?BELT_ICON+'<br>':''}<a data-go="opub:${x.uid}:${encN(x.f.id)}"${x.t?' class="champN"':''}>${esc(x.f.name)}</a>${STAR(x.t>0)}${legendOf(x.uid,x.f.id,x.f)?' <span class="legendB">LEGEND</span>':''}</td><td>${esc(x.f.home||x.m.loc||'')}</td><td>${x.r[0]}-${x.r[1]}-${x.r[2]}</td><td>${x.r[3]}</td><td>${x.f.rating||0} (${x.f.status||0})</td><td><a data-go="gympub:${x.uid}">${esc(x.m.gym)}</a>${x.m.bot&&seeBots()?' <span class="small mute">(bot)</span>':''}</td></tr>`).join('')}</table>`:
   `<p class="center mute">No active fighters in this division yet.</p>`}
   <p class="small mute center">Champions first, then ranked by rating, then status, then winning streak, then win percentage.</p>`;
 }
@@ -4478,6 +4508,11 @@ if score &lt; 0 and round &gt;= 10 then 8/7/5</pre>`,
   <li><b>Golden Gloves East and West</b> (every division, Contenders and Bare Knuckles): the road to the world titles for fighters under status 18. Your coast comes from your gym's location (west of the Mississippi is West). A Golden Gloves champion who reaches status 18 gives up the belt and goes to the front of the line for a world title shot. Golden Gloves fights pay double; world title fights pay four times as much.</li>
   <li>Every title fight is a fair match (total ability points within 1). Champions defend about every two weeks against the best available contender, and still take regular fights in between.</li>
   <li><b>Unification:</b> when two different world champions in a division each have 2 defenses, they must fight each other with all their belts on the line. Hold all three and you're the undisputed champion.</li>
+  <li><b>Mandatory challenger:</b> every second world title defense is against the #1 contender. For the others, the champion's manager picks his challenger from the top 5 on the fighter's Title Desk; if he doesn't pick within 48 hours, the league books the #1.</li>
+  <li><b>Challenge for the title:</b> a top-5 contender at status 18+ can challenge a champion from his fighter page (it has to be a fair match). The champion must face a challenge within 4 weeks, or the league orders the fight.</li>
+  <li><b>Call out:</b> after his first defense a world champion can call out another belt holder in his division. If the other side accepts, the unification fight is booked when both are free.</li>
+  <li><b>The &#9813; Contenders Crown:</b> the undisputed champion (all three belts) fights the #1 contender for the Crown. The Crown champion defends every four weeks against the best man at status 25+, all his belts on the line. Reach status 28 while holding the Crown and he's a <b>Legend</b>, with a guaranteed place in the Hall of Fame.</li>
+  <li>Champions get gold names and belt icons in the rankings and Pound for Pound, and their pages show their title reigns and defenses.</li>
   <li>Rookies has no titles. Your gym page shows your Golden Gloves title-fight record on its own line.</li>
   <li>Fighters are ranked inside their division, and the latest title fights show on the home page.</li>
   <li>See the <a data-go="champs">Champions</a>, <a data-go="frank">Fighter Rankings</a> and <a data-go="grank">Gym Rankings</a>.</li></ul>`,
@@ -4526,12 +4561,17 @@ function fundingHTML(){return`<h1>Contenders Funding</h1><p>Contenders is free t
 
 /* ---------- events ---------- */
 document.addEventListener('click',async e=>{
-  const t=e.target.closest('[data-go],[data-v],[data-dm],[data-graduate],[data-retire],[data-unretire-after],[data-activate],[data-descplain],[data-descblockall],button');if(!t)return;
+  const t=e.target.closest('[data-go],[data-v],[data-dm],[data-topt],[data-tpk],[data-tch],[data-tco],[data-tans],[data-graduate],[data-retire],[data-unretire-after],[data-activate],[data-descplain],[data-descblockall],button');if(!t)return;
   if(t.closest('.gymDesc'))return; // nothing inside a manager's description can trigger site actions
   /* visitors without a gym: every sidebar link leads back to the home page (owner, Nov 12, 2026) */
   if(t.dataset.v){if(!ME&&t.dataset.v!=='login'&&t.dataset.v!=='simbot'&&t.dataset.v!=='lab'){$('#side').classList.remove('open');nav('home');return}nav(t.dataset.v);return}
   if(t.dataset.go){nav(t.dataset.go);return}
   if(t.dataset.dm){nav('msgs:'+t.dataset.dm);return}
+  if(t.dataset.topt){const sd=t.dataset.topt;SB.rpc('title_options',{p_fid:sd}).then(({data,error})=>{TOPT[sd]=error?[]:(data||[]);render()});return}
+  if(t.dataset.tpk){const[sd,u,f]=t.dataset.tpk.split('|');titleAct('title_pick',{p_fid:sd,p_opp_user:u,p_opp_fid:f});return}
+  if(t.dataset.tch){const[sd,b]=t.dataset.tch.split('|');titleAct('title_challenge',{p_fid:sd,p_belt:b});return}
+  if(t.dataset.tco){const[sd,b]=t.dataset.tco.split('|');titleAct('title_callout',{p_fid:sd,p_belt:b});return}
+  if(t.dataset.tans){const[id,ok]=t.dataset.tans.split('|');titleAct('title_answer',{p_id:+id,p_accept:ok==='1'});return}
   const side=(t.closest('[data-side]')||{dataset:{}}).dataset.side||t.dataset.reset;const FS=s=>s==='D'?state.draft:FTR(s);
   if(t.dataset.s){const F=FS(side),k=t.dataset.s,d=+t.dataset.d,nv=F[k]+d;if(nv<MINS[k]||nv>(k==='hgt'?21:MAX))return;
     if(k==='kp'&&nv>Math.floor(F.str/3))return alertBox(`He needs ${nv*3} Strength for ${nv} KO Punch Bonus.`);

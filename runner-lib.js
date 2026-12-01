@@ -69,6 +69,10 @@ var RunnerLib = (() => {
   var OPEN_COUNT = 6;
   var DEFEND_DAYS = 14;
   var UNIFY_DEFENSES = 2;
+  var CROWN_DAYS = 28;
+  var CROWN_STATUS = 25;
+  var CHALLENGE_DAYS = 28;
+  var PICK_HOURS = 48;
   var WEST = /\b(washington|oregon|california|nevada|idaho|montana|wyoming|utah|arizona|new mexico|colorado|texas|oklahoma|kansas|nebraska|north dakota|south dakota|minnesota|iowa|missouri|arkansas|louisiana|alaska|hawaii)\b/i;
   var EAST = /\b(maine|new hampshire|vermont|massachusetts|rhode island|connecticut|new york|new jersey|pennsylvania|delaware|maryland|virginia|west virginia|north carolina|south carolina|georgia|florida|alabama|mississippi|tennessee|kentucky|ohio|michigan|indiana|illinois|wisconsin|district of columbia)\b/i;
   function coastOf(uid, location) {
@@ -986,6 +990,9 @@ var RunnerLib = (() => {
               log.push(`title: ${bl} ${div}${reg ? " BK" : ""} vacated (${F ? nm(F) + " graduated" : "champion gone"})`);
             }
           }
+          const reqs = await all(() => sb.from("title_requests").select("*").in("status", ["pending", "accepted"]));
+          const done = [], newReqs = [], msgs = [], titleRel = [];
+          for (const r of reqs) if (r.kind === "challenge" && Date.parse(r.created_at) < Date.now() - 42 * 864e5) done.push([r.id, "expired"]);
           const holds = (reg, div, u, k, set) => set.filter((bl) => {
             const h = H[kb(reg, div, bl)];
             return h && h.u === u && h.k === k;
@@ -1031,45 +1038,125 @@ var RunnerLib = (() => {
             };
             const top = list.filter((x) => (x.F.status || 0) >= WORLD_STATUS);
             if (everOpen.has(pkey) || top.length >= OPEN_COUNT) {
-              const worldHolder = (x) => holds(reg, div, x.u, x.k, WORLD).length > 0;
+              const ALL = [...WORLD, "Crown"];
+              const worldHolder = (x) => holds(reg, div, x.u, x.k, ALL).length > 0;
               const contenders = () => top.filter((x) => isFree(x) && !worldHolder(x)).sort((a, b) => (ggEver.has(pk(b.u, b.k)) ? 1 : 0) - (ggEver.has(pk(a.u, a.k)) ? 1 : 0) || order(a, b));
-              const champs = [...new Set(WORLD.map((bl) => champOf(bl)).filter(Boolean))];
-              const ready = champs.filter((c) => isFree(c) && WORLD.some((bl) => {
-                const h = H[kb(reg, div, bl)];
-                return h && h.u === c.u && h.k === c.k && h.defenses >= UNIFY_DEFENSES && due(h) && !beltBooked.has(kb(reg, div, bl));
-              }));
-              if (ready.length >= 2 && fair(ready[0], ready[1])) {
-                const belts = [...holds(reg, div, ready[0].u, ready[0].k, WORLD), ...holds(reg, div, ready[1].u, ready[1].k, WORLD)].sort();
-                bookTitle(ready[0], ready[1], date, belts.join("/"));
+              const findX = (u, k) => list.find((x) => x.u === u && x.k === k);
+              const myReqs = reqs.filter((r) => r.div === div && (r.region || "") === reg);
+              const beltsOf = (c) => holds(reg, div, c.u, c.k, ALL).sort();
+              const anyBooked = (c) => beltsOf(c).some((x) => beltBooked.has(kb(reg, div, x)));
+              const lastTitle = (c) => beltsOf(c).map((bl) => H[kb(reg, div, bl)].date).sort().pop() || "0000";
+              const defensesOf = (c) => Math.max(0, ...beltsOf(c).map((bl) => H[kb(reg, div, bl)].defenses));
+              const champs = [...new Map(ALL.map((bl) => champOf(bl)).filter(Boolean).map((c) => [pk(c.u, c.k), c])).values()];
+              const undisputed = (c) => WORLD.every((bl) => holds(reg, div, c.u, c.k, [bl]).length);
+              for (const c of champs) {
+                if (!isFree(c) || anyBooked(c)) continue;
+                const crown = holds(reg, div, c.u, c.k, ["Crown"]).length > 0;
+                if (!crown && !undisputed(c)) continue;
+                if (addDays(lastTitle(c), crown ? CROWN_DAYS : DEFEND_DAYS) > date) continue;
+                const cs = contenders(), elite = cs.filter((x) => (x.F.status || 0) >= CROWN_STATUS);
+                const opp = partner(c, crown && elite.length ? elite : cs) || partner(c, cs);
+                if (!opp) {
+                  log.push(`title: no fair challenger for the ${div} Crown fight (${nm(c.F)})`);
+                  continue;
+                }
+                bookTitle(c, opp, date, [.../* @__PURE__ */ new Set([...beltsOf(c), "Crown"])].sort().join("/"));
               }
+              for (const r of myReqs.filter((r2) => r2.kind === "callout" && r2.status === "accepted")) {
+                const a = findX(r.from_user, r.from_fid), b = findX(r.to_user, r.to_fid);
+                if (!a || !b || !worldHolder(a) || !worldHolder(b)) {
+                  done.push([r.id, "expired"]);
+                  continue;
+                }
+                if (!isFree(a) || !isFree(b) || anyBooked(a) || anyBooked(b) || !fair(a, b)) continue;
+                bookTitle(a, b, date, [.../* @__PURE__ */ new Set([...beltsOf(a), ...beltsOf(b)])].sort().join("/"));
+                done.push([r.id, "booked"]);
+              }
+              const ready = champs.filter((c) => isFree(c) && !anyBooked(c) && !undisputed(c) && !holds(reg, div, c.u, c.k, ["Crown"]).length && defensesOf(c) >= UNIFY_DEFENSES && addDays(lastTitle(c), DEFEND_DAYS) <= date);
+              if (ready.length >= 2 && fair(ready[0], ready[1])) bookTitle(ready[0], ready[1], date, [.../* @__PURE__ */ new Set([...beltsOf(ready[0]), ...beltsOf(ready[1])])].sort().join("/"));
               for (const bl of WORLD) {
                 if (beltBooked.has(kb(reg, div, bl))) continue;
                 const h = H[kb(reg, div, bl)];
                 if (h) {
                   const c = champOf(bl);
-                  if (!c || !isFree(c) || !due(h)) continue;
-                  const mine = holds(reg, div, c.u, c.k, WORLD);
-                  if (mine.some((x) => beltBooked.has(kb(reg, div, x)))) continue;
-                  const opp = partner(c, contenders());
-                  if (!opp) {
+                  if (!c || !isFree(c) || anyBooked(c) || undisputed(c) || holds(reg, div, c.u, c.k, ["Crown"]).length) continue;
+                  if (addDays(lastTitle(c), DEFEND_DAYS) > date) continue;
+                  const mine = beltsOf(c), cs = contenders();
+                  const ok = (x) => x && cs.includes(x) && x.gym !== c.gym && fair(c, x);
+                  const chal = myReqs.filter((r) => r.kind === "challenge" && r.status === "pending" && mine.includes(r.belt) && r.to_user === c.u && r.to_fid === c.k).sort((a, b) => a.created_at.localeCompare(b.created_at));
+                  const overdue = chal.find((r) => Date.parse(r.created_at) <= Date.now() - CHALLENGE_DAYS * 864e5 && ok(findX(r.from_user, r.from_fid)));
+                  const mandatory = (h.defenses + 1) % 2 === 0;
+                  let opp = null, used = null;
+                  if (overdue) {
+                    opp = findX(overdue.from_user, overdue.from_fid);
+                    used = overdue;
+                  } else if (mandatory) opp = partner(c, cs);
+                  else if (P[c.u]?.is_bot) {
+                    used = chal.find((r) => ok(findX(r.from_user, r.from_fid)));
+                    opp = used ? findX(used.from_user, used.from_fid) : null;
+                    if (!opp) {
+                      const t52 = cs.slice(0, 5).filter(ok);
+                      opp = t52.length ? t52[Math.floor(Math.random() * t52.length)] : partner(c, cs);
+                    }
+                  } else {
+                    const pick = myReqs.find((r) => r.kind === "pick" && r.status === "pending" && r.from_user === c.u && r.from_fid === c.k);
+                    if (pick && ok(findX(pick.to_user, pick.to_fid))) {
+                      opp = findX(pick.to_user, pick.to_fid);
+                      used = pick;
+                    } else {
+                      const win = myReqs.find((r) => r.kind === "window" && r.status === "pending" && r.from_user === c.u && r.from_fid === c.k);
+                      if (!win) {
+                        newReqs.push({ kind: "window", div, region: reg || null, belt: mine.join("/"), from_user: c.u, from_fid: c.k });
+                        msgs.push({ sender: COACH_ID, recipient: c.u, body: `TITLE DEFENSE DUE: your ${mine.join("/")} champion ${nm(c.F)} is due to defend. You have 48 hours to choose his challenger from the top 5 contenders on his fighter page; otherwise the league books the #1 contender.` });
+                        continue;
+                      }
+                      if (Date.parse(win.created_at) > Date.now() - PICK_HOURS * 36e5) continue;
+                      opp = partner(c, cs);
+                      done.push([win.id, "expired"]);
+                    }
+                  }
+                  if (!opp || !ok(opp)) {
                     log.push(`title: no fair challenger for ${bl} ${div}${reg ? " BK" : ""} champion ${nm(c.F)}`);
                     continue;
                   }
                   bookTitle(c, opp, date, mine.join("/"));
+                  if (used) done.push([used.id, "booked"]);
+                  myReqs.filter((r) => r.kind === "window" && r.status === "pending" && r.from_user === c.u && r.from_fid === c.k).forEach((r) => done.push([r.id, "booked"]));
                 } else {
                   const cs = contenders();
-                  let done = false;
+                  let ok2 = false;
                   for (const a of cs) {
                     const b = partner(a, cs);
                     if (b) {
                       bookTitle(a, b, date, bl);
-                      done = true;
+                      ok2 = true;
                       break;
                     }
                   }
-                  if (!done && cs.length) log.push(`title: no fair pair for vacant ${bl} ${div}${reg ? " BK" : ""}`);
+                  if (!ok2 && cs.length) log.push(`title: no fair pair for vacant ${bl} ${div}${reg ? " BK" : ""}`);
                 }
               }
+              const t5 = contenders().slice(0, 5);
+              for (const x of t5) {
+                if (!P[x.u]?.is_bot || Math.random() > 0.25) continue;
+                const tgt = WORLD.map((bl2) => [bl2, champOf(bl2)]).filter(([, c2]) => c2 && c2.gym !== x.gym && fair(c2, x));
+                if (!tgt.length || myReqs.some((r) => r.kind === "challenge" && r.status === "pending" && r.from_user === x.u && r.from_fid === x.k)) continue;
+                const [bl, c] = tgt[Math.floor(Math.random() * tgt.length)];
+                newReqs.push({ kind: "challenge", div, region: reg || null, belt: bl, from_user: x.u, from_fid: x.k, to_user: c.u, to_fid: c.k });
+                titleRel.push({ author: x.u, title: nm(x.F), body: `${nm(x.F)} has filed a challenge for ${nm(c.F)}'s ${bl} title. "I'm next in line and everybody knows it."` });
+                if (!P[c.u]?.is_bot) msgs.push({ sender: COACH_ID, recipient: c.u, body: `TITLE CHALLENGE: ${nm(x.F)} (${x.gym}) has challenged your ${bl} champion ${nm(c.F)}. A challenge must be faced within 4 weeks, or the league orders the fight.` });
+              }
+              for (const c of champs) {
+                if (!P[c.u]?.is_bot || defensesOf(c) < 1 || Math.random() > 0.2 || undisputed(c)) continue;
+                if (myReqs.some((r) => r.kind === "callout" && ["pending", "accepted"].includes(r.status) && r.from_user === c.u && r.from_fid === c.k)) continue;
+                const others = champs.filter((o2) => o2 !== c && o2.gym !== c.gym && fair(c, o2));
+                if (!others.length) continue;
+                const o = others[0], ob = beltsOf(o)[0];
+                newReqs.push({ kind: "callout", div, region: reg || null, belt: ob, from_user: c.u, from_fid: c.k, to_user: o.u, to_fid: o.k, status: P[o.u]?.is_bot ? "accepted" : "pending" });
+                titleRel.push({ author: c.u, title: nm(c.F), body: `${nm(c.F)} calls out ${nm(o.F)}: "Two belts, one man. Let's find out who the real champion is."` });
+                if (!P[o.u]?.is_bot) msgs.push({ sender: COACH_ID, recipient: o.u, body: `CALLED OUT: ${beltsOf(c).join("/")} champion ${nm(c.F)} (${c.gym}) wants a unification fight with your ${ob} champion ${nm(o.F)}. Accept or decline on your fighter's page.` });
+              }
+              for (const r of myReqs.filter((r2) => r2.kind === "callout" && r2.status === "pending" && P[r2.to_user]?.is_bot)) done.push([r.id, "accepted"]);
             }
             for (const bl of GG) {
               if (beltBooked.has(kb(reg, div, bl))) continue;
@@ -1092,6 +1179,16 @@ var RunnerLib = (() => {
               }
             }
           }
+          for (const [id, st] of done) await sb.from("title_requests").update({ status: st, answered_at: (/* @__PURE__ */ new Date()).toISOString() }).eq("id", id);
+          if (newReqs.length) {
+            const x = await sb.from("title_requests").insert(newReqs);
+            if (x.error) log.push(`title requests: ${x.error.message}`);
+          }
+          if (msgs.length) {
+            const x = await sb.from("messages").insert(msgs);
+            if (x.error) log.push(`title messages: ${x.error.message}`);
+          }
+          if (titleRel.length) await postReleases(titleRel.slice(0, 6), log);
         } catch (e) {
           log.push(`titles: ${e.message}`);
         }

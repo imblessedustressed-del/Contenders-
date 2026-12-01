@@ -9,6 +9,9 @@
 export const WORLD = ["WBC", "WBA", "WBO"];
 export const GG = ["GG East", "GG West"];
 export const WORLD_STATUS = 18, OPEN_COUNT = 6, DEFEND_DAYS = 14, UNIFY_DEFENSES = 2;
+// Contenders Crown: the undisputed champion's belt, defended monthly against the best man at 25+; challenges must be faced in 4 weeks;
+// a manager's champion has 48 hours to pick his challenger for an optional defense
+export const CROWN_DAYS = 28, CROWN_STATUS = 25, CHALLENGE_DAYS = 28, PICK_HOURS = 48;
 
 const WEST = /\b(washington|oregon|california|nevada|idaho|montana|wyoming|utah|arizona|new mexico|colorado|texas|oklahoma|kansas|nebraska|north dakota|south dakota|minnesota|iowa|missouri|arkansas|louisiana|alaska|hawaii)\b/i;
 const EAST = /\b(maine|new hampshire|vermont|massachusetts|rhode island|connecticut|new york|new jersey|pennsylvania|delaware|maryland|virginia|west virginia|north carolina|south carolina|georgia|florida|alabama|mississippi|tennessee|kentucky|ohio|michigan|indiana|illinois|wisconsin|district of columbia)\b/i;
