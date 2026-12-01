@@ -17,7 +17,7 @@ export const PRO_TYPES = ["Pro Slugger", "Pro KO Puncher", "Pro Dancer", "Pro Co
 export const REG_TYPES = ["Slugger", "KO Puncher", "Dancer", "Counterpuncher", "Clincher"];
 export const BK_TYPES = ["BK Grinder", "BK Clincher", "BK Flasher"];
 export const PER_DIV = 8; // big gyms (owner, Nov 29, 2026: was 5); rookie gyms keep RK_PER_DIV
-export const RK_PER_DIV = 5;
+export const RK_PER_DIV = 10; // owner, Dec 1, 2026: doubled (was 5)
 // Rookies region (owner, Nov 15, 2026): 8 gyms (ids ...0000000000c0-c7, keys r0-r7) with 5 rookies in every division. They only fight
 // managers' rookies. "Not a sure win but easy enough to learn": rookie plans start with a handicap (less defense, a little less
 // aggression) and their learning can only win part of it back (RK_GENE caps).

@@ -79,7 +79,7 @@ var RunnerLib = (() => {
   var REG_TYPES = ["Slugger", "KO Puncher", "Dancer", "Counterpuncher", "Clincher"];
   var BK_TYPES = ["BK Grinder", "BK Clincher", "BK Flasher"];
   var PER_DIV = 8;
-  var RK_PER_DIV = 5;
+  var RK_PER_DIV = 10;
   var RK_START = { a: -2, d: -3 };
   var RK_GENE = { aMin: -4, aMax: -1, dMin: -5, dMax: -2 };
   var isRkKey = (k) => k.startsWith("r");
