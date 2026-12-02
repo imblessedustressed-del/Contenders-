@@ -65,6 +65,8 @@ var RunnerLib = (() => {
   // ../supabase/functions/league-runner/titles.ts
   var WORLD = ["WBC", "WBA", "WBO"];
   var GG = ["GG East", "GG West"];
+  var RK_BELT = "Rookie";
+  var RK_TITLES = 10;
   var WORLD_STATUS = 18;
   var OPEN_COUNT = 6;
   var DEFEND_DAYS = 14;
@@ -509,7 +511,7 @@ var RunnerLib = (() => {
   }
   var gk = (u) => /^00000000-0000-0000-0000-0000000000b[0-9a-f]$/.test(u) ? u.slice(-2) : /^00000000-0000-0000-0000-0000000000c[0-7]$/.test(u) ? "r" + u.slice(-1) : "small";
   var regOf = (F) => F?.region === "bk" ? "bk" : F?.region === "rk" ? "rk" : "";
-  var rkDone = (F) => F?.region === "rk" && ((F.status || 0) >= 18 || (F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2] >= 100);
+  var rkDone = (F) => F?.region === "rk" && (F._rk10 || (F.status || 0) >= 18 || (F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2] >= 100);
   var nm = (F) => String(F?.name || "?").trim();
   async function postReleases(list, log) {
     for (const r of list) {
@@ -583,6 +585,17 @@ var RunnerLib = (() => {
       const states = await all(() => sb.from("gym_state").select("user_id,data"));
       const S = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
       for (const d of Object.values(S)) if (Array.isArray(d.roster)) d.roster = [...new Set(d.roster)];
+      const rkw = /* @__PURE__ */ new Map();
+      for (const b of await all(() => sb.from("bouts").select("summary,red_user,red_fid,blue_user,blue_fid").eq("belt", RK_BELT).eq("status", "done"))) {
+        if (b.summary?.w == null) continue;
+        const x = b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid);
+        rkw.set(x, (rkw.get(x) || 0) + 1);
+      }
+      for (const [x, n] of rkw) if (n >= RK_TITLES) {
+        const i = x.indexOf(":"), u = x.slice(0, i), k = x.slice(i + 1);
+        const F = S[u]?.[k];
+        if (F) Object.defineProperty(F, "_rk10", { value: true, enumerable: false });
+      }
       if (!bookOnly && !quick) {
         const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
         const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
@@ -997,6 +1010,19 @@ var RunnerLib = (() => {
               log.push(`title: ${bl} ${div}${reg ? " BK" : ""} vacated (${F ? nm(F) + " graduated" : "champion gone"})`);
             }
           }
+          for (const [key2, h] of Object.entries(H)) {
+            const [reg, div, bl] = key2.split("|");
+            if (bl !== RK_BELT || beltBooked.has(key2)) continue;
+            const F = S[h.u]?.[h.k];
+            const gone = !F || !(S[h.u].roster || []).includes(h.k) || F.retireAfter || F.deleteAfter;
+            if (!gone && F.region === "rk" && !rkDone(F)) continue;
+            const ins = await sb.from("vacancies").insert({ div, belt: bl, bout_id: h.bout, user_id: h.u, fid: h.k, reason: gone ? "Rookie champion retired" : "Rookie champion finished his rookie career" });
+            if (ins.error) log.push(`vacate ${bl} ${div}: ${ins.error.message}`);
+            else {
+              delete H[key2];
+              log.push(`title: Rookie ${div} vacated (${F ? nm(F) : "champion gone"})`);
+            }
+          }
           const reqs = await all(() => sb.from("title_requests").select("*").in("status", ["pending", "accepted"]));
           const done = [], newReqs = [], msgs = [], titleRel = [];
           for (const r of reqs) if (r.kind === "challenge" && Date.parse(r.created_at) < Date.now() - 42 * 864e5) done.push([r.id, "expired"]);
@@ -1011,14 +1037,14 @@ var RunnerLib = (() => {
               const F = d[k];
               if (!F || !F.div || F.retireAfter || F.deleteAfter) continue;
               const reg = regOf(F);
-              if (reg === "rk") continue;
+              if (reg === "rk" && rkDone(F)) continue;
               (pool[reg + "|" + F.div] ||= []).push({ u, k, F, gym: P[u].gym, reg, coast: coastOf(u, P[u].location) });
             }
           }
           const isFree = (x) => !busy.has(pk(x.u, x.k)) && restOk(recent, pk(x.u, x.k), today, mins);
           const order = (a, b) => (b.F.status || 0) - (a.F.status || 0) || (b.F.rating || 0) - (a.F.rating || 0) || Math.random() - 0.5;
           const bookTitle = (a, b, date, belt) => {
-            const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG");
+            const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG") || belt === RK_BELT;
             const v = C.pickVenue(C.venueTier(a.F.div, ra, rb, belt, 1, true));
             v.tv = gg ? "tv" : C.broadcastTier(belt, 1, true);
             rows.push({ fight_date: date, div: a.F.div, red_user: a.u, red_fid: a.k, blue_user: b.u, blue_fid: b.k, belt, rounds: a.reg === "bk" ? 25 : 12, region: a.reg || null, status: "scheduled", venue: v, bot_only: !!(P[a.u]?.is_bot && P[b.u]?.is_bot) });
@@ -1027,7 +1053,7 @@ var RunnerLib = (() => {
               lastDate.set(pk(x.u, x.k), date);
             }
             belt.split("/").forEach((bl) => beltBooked.add(kb(a.reg, a.F.div, bl)));
-            log.push(`title: ${belt} ${a.F.div}${a.reg ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
+            log.push(`title: ${belt} ${a.F.div}${a.reg === "bk" ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
           };
           const partner = (a, list) => {
             const c = list.filter((b) => b !== a && b.gym !== a.gym && isFree(b) && fair(a, b));
@@ -1043,6 +1069,24 @@ var RunnerLib = (() => {
               const h = H[kb(reg, div, bl)];
               return h ? list.find((x) => x.u === h.u && x.k === h.k) : void 0;
             };
+            if (reg === "rk") {
+              if (beltBooked.has(kb(reg, div, RK_BELT))) continue;
+              const h = H[kb(reg, div, RK_BELT)];
+              const cs = list.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+              if (h) {
+                const c = champOf(RK_BELT);
+                if (!c || !isFree(c) || !due(h)) continue;
+                const opp = partner(c, cs);
+                if (opp) bookTitle(c, opp, date, RK_BELT);
+              } else for (const a of cs) {
+                const b = partner(a, cs);
+                if (b) {
+                  bookTitle(a, b, date, RK_BELT);
+                  break;
+                }
+              }
+              continue;
+            }
             const top = list.filter((x) => (x.F.status || 0) >= WORLD_STATUS);
             if (everOpen.has(pkey) || top.length >= OPEN_COUNT) {
               const ALL = [...WORLD, "Crown"];

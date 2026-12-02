@@ -449,7 +449,7 @@ const isBK=F=>!!F&&F.region==='bk';
 const RK_CAP=18,RK_FIGHTS=100;
 const HT=F=>60+F.hgt;
 const ht=i=>`${Math.floor(i/12)} feet ${i%12} inches`;
-function boutPurses(rRed,rBlue,belt,champSide,star){const top=Math.max(rRed||0,rBlue||0);let pot=2000*Math.pow(1.35,top)*(star||1);if(belt)pot*=/^GG /.test(belt)?2:4; /* Golden Gloves pays double, world titles x4 */
+function boutPurses(rRed,rBlue,belt,champSide,star){const top=Math.max(rRed||0,rBlue||0);let pot=2000*Math.pow(1.35,top)*(star||1);if(belt)pot*=/^GG /.test(belt)||belt==='Rookie'?2:4; /* Golden Gloves pays double, world titles x4 */
   let sh=.5;if(belt&&champSide!=null)sh=champSide===0?.65:.35;else if((rRed||0)!==(rBlue||0))sh=(rRed||0)>(rBlue||0)?.6:.4;
   return[Math.round(pot*sh/10)*10,Math.round(pot*(1-sh)/10)*10]}
 const VENUES={

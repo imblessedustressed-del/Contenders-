@@ -4,10 +4,11 @@
 // reaches 18 gives up the belt ("graduates") and goes to the front of the line for a world title shot.
 // Every title bout follows the fair-matchmaking rule (total ability points within 1). Champions defend about every 2 weeks.
 // Two world champions in the same weight class who each have 2+ defenses must unify (all their belts on the line).
-// Rookies has no belts.
+// Rookies (owner, Dec 1, 2026): one "Rookie" belt per weight class; 10 Rookie title wins and that fighter is done with Rookies.
 
 export const WORLD = ["WBC", "WBA", "WBO"];
 export const GG = ["GG East", "GG West"];
+export const RK_BELT = "Rookie", RK_TITLES = 10;
 export const WORLD_STATUS = 18, OPEN_COUNT = 6, DEFEND_DAYS = 14, UNIFY_DEFENSES = 2;
 // Contenders Crown: the undisputed champion's belt, defended monthly against the best man at 25+; challenges must be faced in 4 weeks;
 // a manager's champion has 48 hours to pick his challenger for an optional defense

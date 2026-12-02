@@ -11,7 +11,7 @@
 // This file is bundled by build.sh into /runner-lib.js on the site; the deployed edge function (index.ts) downloads it
 // and the engine (/engine-core.js) on every run, so pushing the site updates the runner. No redeploy needed.
 import { fightOne } from "./fight.ts";
-import { WORLD, GG, WORLD_STATUS, OPEN_COUNT, DEFEND_DAYS, UNIFY_DEFENSES, CROWN_DAYS, CROWN_STATUS, CHALLENGE_DAYS, PICK_HOURS, coastOf, holdersFrom, champSide } from "./titles.ts";
+import { WORLD, GG, WORLD_STATUS, OPEN_COUNT, DEFEND_DAYS, UNIFY_DEFENSES, CROWN_DAYS, CROWN_STATUS, CHALLENGE_DAYS, PICK_HOURS, RK_BELT, RK_TITLES, coastOf, holdersFrom, champSide } from "./titles.ts";
 import { BK_TYPES, GYMS, makeFighter, PER_DIV, RK_PER_DIV, REG_TYPES, PRO_TYPES, PRO_RATING, rnd, scoutedPlan, shouldRetire, learn, typeOf, defaultGene, isRkKey } from "./botgen.ts";
 import { COACH_ID, coachNote } from "./coach.ts";
 import { challengeRelease, Release, resultRelease } from "./press.ts";
@@ -76,7 +76,7 @@ async function freeHumans(today: string, mins: number) {
 const gk = (u: string) => (/^00000000-0000-0000-0000-0000000000b[0-9a-f]$/.test(u) ? u.slice(-2) : /^00000000-0000-0000-0000-0000000000c[0-7]$/.test(u) ? "r" + u.slice(-1) : "small"); // big bot gym key: ...00b4 -> b4; rookie gyms ...00c0 -> r0
 // regions: "" Contenders, "bk" Bare Knuckles, "rk" Rookies (owner, Nov 15, 2026)
 const regOf = (F: any) => (F?.region === "bk" ? "bk" : F?.region === "rk" ? "rk" : "");
-const rkDone = (F: any) => F?.region === "rk" && ((F.status || 0) >= 18 || ((F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2]) >= 100);
+const rkDone = (F: any) => F?.region === "rk" && (F._rk10 || (F.status || 0) >= 18 || ((F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2]) >= 100);
 const nm = (F: any) => String(F?.name || "?").trim();
 async function postReleases(list: Release[], log: string[]) {
   for (const r of list) {
@@ -140,6 +140,12 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     const states = await all(() => sb.from("gym_state").select("user_id,data"));
     const S: Record<string, any> = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
     for (const d of Object.values(S) as any[]) if (Array.isArray(d.roster)) d.roster = [...new Set(d.roster)]; // a fighter listed twice must not be booked twice (Dec 1, 2026 bug check)
+    // Rookie titles (owner, Dec 1, 2026): 10 Rookie title wins closes the Rookies region for that fighter (counted from the bouts, never stored)
+    const rkw = new Map<string, number>();
+    for (const b of await all(() => sb.from("bouts").select("summary,red_user,red_fid,blue_user,blue_fid").eq("belt", RK_BELT).eq("status", "done"))) {
+      if (b.summary?.w == null) continue; const x = b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid); rkw.set(x, (rkw.get(x) || 0) + 1);
+    }
+    for (const [x, n] of rkw) if (n >= RK_TITLES) { const i = x.indexOf(":"), u = x.slice(0, i), k = x.slice(i + 1); const F = S[u]?.[k]; if (F) Object.defineProperty(F, "_rk10", { value: true, enumerable: false }); }
 
     // 2) fight due bouts
     if (!bookOnly && !quick) {
@@ -383,6 +389,13 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           const ins = await sb.from("vacancies").insert({ div, belt: bl, bout_id: h.bout, user_id: h.u, fid: h.k, reason: why });
           if (ins.error) log.push(`vacate ${bl} ${div}: ${ins.error.message}`); else { delete H[key]; log.push(`title: ${bl} ${div}${reg ? " BK" : ""} vacated (${F ? nm(F) + " graduated" : "champion gone"})`); }
         }
+        for (const [key, h] of Object.entries(H)) {
+          const [reg, div, bl] = key.split("|"); if (bl !== RK_BELT || beltBooked.has(key)) continue;
+          const F = S[h.u]?.[h.k]; const gone = !F || !(S[h.u].roster || []).includes(h.k) || F.retireAfter || F.deleteAfter;
+          if (!gone && F.region === "rk" && !rkDone(F)) continue;
+          const ins = await sb.from("vacancies").insert({ div, belt: bl, bout_id: h.bout, user_id: h.u, fid: h.k, reason: gone ? "Rookie champion retired" : "Rookie champion finished his rookie career" });
+          if (ins.error) log.push(`vacate ${bl} ${div}: ${ins.error.message}`); else { delete H[key]; log.push(`title: Rookie ${div} vacated (${F ? nm(F) : "champion gone"})`); }
+        }
         const reqs = await all(() => sb.from("title_requests").select("*").in("status", ["pending", "accepted"]));
         const done: [number, string][] = [], newReqs: any[] = [], msgs: any[] = [], titleRel: any[] = [];
         for (const r of reqs) if (r.kind === "challenge" && Date.parse(r.created_at) < Date.now() - 42 * 864e5) done.push([r.id, "expired"]);
@@ -392,19 +405,19 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           if (!P[u]) continue;
           for (const k of (d.roster || [])) {
             const F = d[k]; if (!F || !F.div || F.retireAfter || F.deleteAfter) continue;
-            const reg = regOf(F); if (reg === "rk") continue; // Rookies has no belts
+            const reg = regOf(F); if (reg === "rk" && rkDone(F)) continue; // a finished rookie is out of the Rookie title picture
             (pool[reg + "|" + F.div] ||= []).push({ u, k, F, gym: P[u].gym, reg, coast: coastOf(u, P[u].location) });
           }
         }
         const isFree = (x: any) => !busy.has(pk(x.u, x.k)) && restOk(recent, pk(x.u, x.k), today, mins);
         const order = (a: any, b: any) => (b.F.status || 0) - (a.F.status || 0) || (b.F.rating || 0) - (a.F.rating || 0) || Math.random() - .5;
         const bookTitle = (a: any, b: any, date: string, belt: string) => {
-          const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG");
+          const ra = a.F.rating || 0, rb = b.F.rating || 0, gg = belt.startsWith("GG") || belt === RK_BELT;
           const v: any = C.pickVenue(C.venueTier(a.F.div, ra, rb, belt, 1, true)); v.tv = gg ? "tv" : C.broadcastTier(belt, 1, true);
           rows.push({ fight_date: date, div: a.F.div, red_user: a.u, red_fid: a.k, blue_user: b.u, blue_fid: b.k, belt, rounds: a.reg === "bk" ? 25 : 12, region: a.reg || null, status: "scheduled", venue: v, bot_only: !!(P[a.u]?.is_bot && P[b.u]?.is_bot) });
           for (const x of [a, b]) { busy.add(pk(x.u, x.k)); lastDate.set(pk(x.u, x.k), date); }
           belt.split("/").forEach((bl) => beltBooked.add(kb(a.reg, a.F.div, bl)));
-          log.push(`title: ${belt} ${a.F.div}${a.reg ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
+          log.push(`title: ${belt} ${a.F.div}${a.reg === "bk" ? " BK" : ""} ${date}: ${nm(a.F)} (${a.gym}) vs ${nm(b.F)} (${b.gym})`);
         };
         // best fair partner for a from list (different gym), or null
         const partner = (a: any, list: any[]) => { const c = list.filter((b) => b !== a && b.gym !== a.gym && isFree(b) && fair(a, b)); c.sort((x, y) => gap(a, x) - gap(a, y) || order(x, y)); return c[0] || null; };
@@ -413,6 +426,14 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           const date = humanNight(C, div, today, mins); if (!date) continue;
           const due = (h: any) => addDays(h.date, DEFEND_DAYS) <= date;
           const champOf = (bl: string) => { const h = H[kb(reg, div, bl)]; return h ? list.find((x) => x.u === h.u && x.k === h.k) : undefined; };
+          if (reg === "rk") { // Rookie title (owner, Dec 1, 2026): one belt per weight class, defended every 2 weeks
+            if (beltBooked.has(kb(reg, div, RK_BELT))) continue;
+            const h = H[kb(reg, div, RK_BELT)];
+            const cs = list.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+            if (h) { const c = champOf(RK_BELT); if (!c || !isFree(c) || !due(h)) continue; const opp = partner(c, cs); if (opp) bookTitle(c, opp, date, RK_BELT); }
+            else for (const a of cs) { const b = partner(a, cs); if (b) { bookTitle(a, b, date, RK_BELT); break; } }
+            continue;
+          }
           // --- world titles, mandatory challengers, challenges, call-outs and the Contenders Crown (owner, Dec 1, 2026) ---
           const top = list.filter((x) => (x.F.status || 0) >= WORLD_STATUS);
           if (everOpen.has(pkey) || top.length >= OPEN_COUNT) {
