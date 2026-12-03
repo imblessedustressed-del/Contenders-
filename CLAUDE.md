@@ -8,6 +8,10 @@ Everything for Contenders runs in the cloud: the site on GitHub Pages, the datab
 ## Style report (owner, Nov 13, 2026: "KO rate, draw rate, decision rate")
 `public.style_report(days)` (commissioner only): per region and fighter style, fights, win/loss/draw %, KO-win %, KO-loss %, decision %. Bots use their real style (`bt`, or their plan name for the original bots); managers' fighters are classified from stats only (`private.style_of`). The commissioner check gives a top-line after every fight night (12:12 AM run) and the full table on Mondays at 12:12 PM, flagging styles under 35% or over 60% wins and draw rates over 25%.
 
+## Goal: a game that runs itself (owner, Dec 3, 2026: "after a month or two I need everything worked out to have a beautiful running game... you might not always [be there to] do the work"; "around March")
+By about March 2027 the league must run without Claude: anything a Claude scheduled task does every day (commissioner check, Forum Desk, corner man) should either move into the database/edge functions or be optional. Prefer fixes that make the server self-healing (like the runner's time budget and catch-up pass) over fixes that need a Claude session to notice.
+Pending (needs the owner to tap Allow on the Supabase prompt): drop duplicate index public.bouts_status_date (bouts_status_date_idx is the same) and set search_path on private.chat_mask/chat_norm/chat_tier/sb_fight_end. Its apply_migration timed out Dec 3 waiting for his answer.
+
 ## Where things live
 - **Live site:** https://contendersboxingleague.com (custom domain since Nov 10, 2026, registered at Porkbun by the owner; DNS: 4 GitHub A + 4 AAAA records and www CNAME to imblessedustressed-del.github.io; repo `CNAME` file). The old https://imblessedustressed-del.github.io/Contenders-/ redirects there. GitHub Pages, served from the `main` branch root.
 - **Google Search Console:** verified Nov 10, 2026 (URL-prefix property https://contendersboxingleague.com/, owner's Google account) by the `google-site-verification` meta tag in `src/shell.html`. Never remove that tag. robots.txt and sitemap.xml are in the repo root.
