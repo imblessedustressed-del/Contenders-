@@ -450,6 +450,7 @@ var RunnerLib = (() => {
   // ../supabase/functions/league-runner/lib.ts
   var sb;
   var MAX_FIGHTS = 250;
+  var FIGHT_BUDGET_MS = 1e5;
   var HUMAN_LEAD = 3 * 24 * 60;
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var chicago = () => {
@@ -556,6 +557,7 @@ var RunnerLib = (() => {
   }
   async function handle(req, client, C) {
     sb = client;
+    const t0 = Date.now();
     const url = new URL(req.url);
     const { data: key } = await sb.from("runner_key").select("k").eq("id", 1).maybeSingle();
     if (!key?.k || req.headers.get("x-runner-key") !== key.k) return new Response("no", { status: 401 });
@@ -564,7 +566,15 @@ var RunnerLib = (() => {
     const upto = url.searchParams.get("upto");
     const force = url.searchParams.get("force") === "1";
     const bookOnly = url.searchParams.get("book") === "1";
-    const quick = !force && mins < 22 * 60 + 40;
+    let quick = !force && mins < 22 * 60 + 40;
+    let catchUp = false;
+    if (quick && !bookOnly) {
+      const { count } = await sb.from("bouts").select("id", { count: "exact", head: true }).eq("status", "scheduled").lte("fight_date", realToday);
+      if (count) {
+        quick = false;
+        catchUp = true;
+      }
+    }
     if (quick) {
       const fh = await freeHumans(today, mins);
       const last = (await sb.from("league_runs").select("unmatched").not("unmatched", "is", null).order("id", { ascending: false }).limit(1).maybeSingle()).data;
@@ -600,9 +610,9 @@ var RunnerLib = (() => {
         const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
         const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
         let H0 = holdersFrom(tb0, vac0);
-        const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", upto && upto < today ? upto : today).order("fight_date").order("id"));
+        const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", catchUp ? realToday : upto && upto < today ? upto : today).order("fight_date").order("id"));
         for (const B of due) {
-          if (ran >= MAX_FIGHTS) {
+          if (ran >= MAX_FIGHTS || Date.now() - t0 > FIGHT_BUDGET_MS) {
             leftDue++;
             continue;
           }

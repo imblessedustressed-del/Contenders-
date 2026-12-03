@@ -18,6 +18,10 @@ import { challengeRelease, Release, resultRelease } from "./press.ts";
 
 let sb: any; // set by handle()
 const MAX_FIGHTS = 250; // per pass; the next pass picks up the rest
+// Supabase stops an edge function at about 150 s wall clock (free plan); a pass that was cut off never wrote its league_runs row
+// (Dec 2, 2026: two passes on the 187-bout card). So a pass stops starting new fights after FIGHT_BUDGET_MS, logs, and the next pass
+// (15 minutes later) carries on; booking still waits until every due fight is done (leftDue === 0).
+const FIGHT_BUDGET_MS = 100_000;
 const HUMAN_LEAD = 3 * 24 * 60; // minutes of notice a manager gets before his fight (owner, Nov 13: at least 3 days so he can put a plan in; fights start 10:45 PM)
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -104,6 +108,7 @@ async function all(q: () => any) { // page through a select
 
 export async function handle(req: Request, client: any, C: any): Promise<Response> {
   sb = client;
+  const t0 = Date.now();
   const url = new URL(req.url);
   // the caller must send the key kept in the private runner_key table (only pg_cron and the service role can read it)
   const { data: key } = await sb.from("runner_key").select("k").eq("id", 1).maybeSingle();
@@ -117,7 +122,13 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
   const force = url.searchParams.get("force") === "1";
   const bookOnly = url.searchParams.get("book") === "1";
   // daytime: only book managers' fighters who have no bout yet
-  const quick = !force && mins < 22 * 60 + 40;
+  let quick = !force && mins < 22 * 60 + 40;
+  // a card whose day has already come and still has unfought bouts (it ran out of passes before midnight) is finished right away
+  let catchUp = false; // daytime catch-up: only the overdue card(s), never tonight's card early
+  if (quick && !bookOnly) {
+    const { count } = await sb.from("bouts").select("id", { count: "exact", head: true }).eq("status", "scheduled").lte("fight_date", realToday);
+    if (count) { quick = false; catchUp = true; }
+  }
   if (quick) {
     const fh = await freeHumans(today, mins);
     const last = (await sb.from("league_runs").select("unmatched").not("unmatched", "is", null).order("id", { ascending: false }).limit(1).maybeSingle()).data;
@@ -153,9 +164,9 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
       const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
       let H0 = holdersFrom(tb0, vac0);
-      const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", upto && upto < today ? upto : today).order("fight_date").order("id"));
+      const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", catchUp ? realToday : upto && upto < today ? upto : today).order("fight_date").order("id"));
       for (const B of due) {
-        if (ran >= MAX_FIGHTS) { leftDue++; continue; }
+        if (ran >= MAX_FIGHTS || Date.now() - t0 > FIGHT_BUDGET_MS) { leftDue++; continue; }
 
         const FA = S[B.red_user]?.[B.red_fid], FB = S[B.blue_user]?.[B.blue_fid];
         if (!FA || !FB) { log.push(`bout ${B.id}: fighter missing`); continue; }
