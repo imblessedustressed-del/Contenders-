@@ -472,10 +472,6 @@ var RunnerLib = (() => {
     }
     return null;
   }
-  function anyNight(today, mins) {
-    for (let n = 1; n <= 7; n++) if (n * 1440 + 22 * 60 + 45 - mins >= HUMAN_LEAD) return addDays(today, n);
-    return null;
-  }
   var pk = (u, f) => u + ":" + f;
   async function recentFights(today) {
     const r = (await sb.from("bouts").select("red_user,red_fid,blue_user,blue_fid,fight_date").eq("status", "done").gte("fight_date", addDays(today, -1))).data || [];
@@ -1256,8 +1252,7 @@ var RunnerLib = (() => {
         unmatched = [];
         for (const h of free(false)) {
           if (h.F.deleteAfter) continue;
-          const debut = h.reg === "rk" && !(h.F.rec || []).slice(0, 3).some((x) => x > 0) && !(h.F.hist || []).some((x) => x.bout);
-          const date = debut ? mins <= 10 * 60 + 40 ? today : addDays(today, 1) : h.reg === "rk" ? anyNight(today, mins) : humanNight(C, h.F.div, today, mins);
+          const date = humanNight(C, h.F.div, today, mins);
           if (!date) continue;
           const seen = new Set((h.F.hist || []).filter((x) => x.bout).map((x) => x.opp + "|" + x.ogym));
           const lastGym = ((h.F.hist || []).find((x) => x.bout) || {}).ogym;
