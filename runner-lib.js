@@ -239,7 +239,7 @@ var RunnerLib = (() => {
   }
   function shouldRetire(F) {
     const r = F.rec || [0, 0, 0, 0], n = r[0] + r[1] + r[2];
-    if (F.region === "rk" && ((F.status || 0) >= 18 || n >= 100)) return "graduated from the rookie ranks";
+    if (F.region === "rk" && (F._rk10 || n >= 100)) return "graduated from the rookie ranks";
     if ((F.aploss || 0) >= 3) return "worn down by too many wars";
     if (r[1] >= 4) return "the losses piled up";
     if (n >= 40) return "a long career";
@@ -508,7 +508,8 @@ var RunnerLib = (() => {
   }
   var gk = (u) => /^00000000-0000-0000-0000-0000000000b[0-9a-f]$/.test(u) ? u.slice(-2) : /^00000000-0000-0000-0000-0000000000c[0-7]$/.test(u) ? "r" + u.slice(-1) : "small";
   var regOf = (F) => F?.region === "bk" ? "bk" : F?.region === "rk" ? "rk" : "";
-  var rkDone = (F) => F?.region === "rk" && (F._rk10 || (F.status || 0) >= 18 || (F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2] >= 100);
+  var RK_CAP = 18;
+  var rkDone = (F) => F?.region === "rk" && (F._rk10 || (F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2] >= 100);
   var nm = (F) => String(F?.name || "?").trim();
   async function postReleases(list, log) {
     for (const r of list) {
@@ -1078,7 +1079,7 @@ var RunnerLib = (() => {
             if (reg === "rk") {
               if (beltBooked.has(kb(reg, div, RK_BELT))) continue;
               const h = H[kb(reg, div, RK_BELT)];
-              const cs = list.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+              const cs = list.filter((x) => isFree(x) && (x.F.status || 0) >= RK_CAP && !(h && h.u === x.u && h.k === x.k)).sort(order);
               if (h) {
                 const c = champOf(RK_BELT);
                 if (!c || !isFree(c) || !due(h)) continue;

@@ -450,7 +450,7 @@ const RK_CAP=18,RK_FIGHTS=100;
 const rkFights=F=>{const r=F.rec||[0,0,0,0];return r[0]+r[1]+r[2]};
 /* Rookie titles (owner, Dec 1, 2026): one Rookie belt per weight class; 10 Rookie title wins and that fighter is done with Rookies */
 const RK_TITLES=10;const rkTitleWins=F=>F&&F.id?bouts.filter(b=>b.status==='done'&&b.belt==='Rookie'&&b.summary&&b.summary.w!=null&&(b.summary.w===0?b.red_fid:b.blue_fid)===F.id).length:0;
-const rkDone=F=>isRK(F)&&((F.status||0)>=RK_CAP||rkFights(F)>=RK_FIGHTS||rkTitleWins(F)>=RK_TITLES);
+const rkDone=F=>isRK(F)&&(rkFights(F)>=RK_FIGHTS||rkTitleWins(F)>=RK_TITLES); /* owner, Dec 5, 2026: 18/18 is where Rookie title fights start, not the end */
 /* Only the owner sees which gyms are computer-run (owner, Nov 12, 2026: "keep em wondering"). */
 const OWNER='65fa7d27-200f-46d0-9788-85ea5dead857';
 const seeBots=()=>ME===OWNER;
@@ -989,7 +989,7 @@ function condText(x,after){
 /* ================= SHARED DATA (Supabase: accounts, forums, messages) ================= */
 cleanSlate();
 const SB_URL='https://ojsphhzgzbxmnfcbitqb.supabase.co',SB_KEY='sb_publishable_SWO9WhiSkoVhflY5CmY08A_hlqCEJSi';
-const BUILD='1796391014';
+const BUILD='1796479683';
 /* A tab left open on an older build must not save over newer data: if the site has been updated, reload before anything else is saved. */
 let staleBuild=false;
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
@@ -3305,8 +3305,8 @@ function fighterLine(side){
   Options: <a data-go="forum:press">Talk Trash</a> | <a data-go="cdiv:${side}">Change Weight Division</a> | <a data-go="desc">Change Description</a> | ${state[side]&&state[side].retireAfter?`<span class="cr">Retiring after his next fight</span> (<a data-unretire-after="${side}">cancel</a>)`:`<a data-retire="${side}">Retire</a>`}${(()=>{const t=[reignLine(ME,side),champLine(ME,side)].filter(Boolean).join(', ');return t?`<br><b class="r">${esc(cap(t))}</b>${belts.length?` <span class="small">(holds the ${belts.map(esc).join(' and ')} title${belts.length>1?'s':''})</span>`:''}`:belts.length?`<br><b>Champion: ${belts.map(esc).join(', ')}</b>`:''})()}
   ${wi.endMul<1?`<br><span class="cr small">May be fighting at a disadvantage due to weight.</span>`:''}${rkGradBox(side,F)}</p>`;
 }
-/* a rookie who reached status 18 or 100 rookie fights gets no more rookie fights: move him up or retire him (owner, Nov 15, 2026) */
-function rkGradBox(side,F){if(!rkDone(F))return'';return`<br><span class="rkgrad"><b>Rookie career complete!</b> ${esc(F.name)} ${(F.status||0)>=RK_CAP?'reached status '+RK_CAP:rkTitleWins(F)>=RK_TITLES?'won '+RK_TITLES+' Rookie title fights':'has fought '+RK_FIGHTS+' rookie fights'}, so he gets no more Rookies bouts. ${myBout(side)?'After his booked fight you can ':''}<a data-graduate="${esc(side)}">Move him up to Contenders</a> or <a data-retire="${esc(side)}">retire him</a>.</span>`}
+/* a rookie with 10 Rookie title wins or 100 rookie fights gets no more rookie fights: move him up or retire him (owner, Nov 15, 2026) */
+function rkGradBox(side,F){if(!rkDone(F))return'';return`<br><span class="rkgrad"><b>Rookie career complete!</b> ${esc(F.name)} ${rkTitleWins(F)>=RK_TITLES?'won '+RK_TITLES+' Rookie title fights':'has fought '+RK_FIGHTS+' rookie fights'}, so he gets no more Rookies bouts. ${myBout(side)?'After his booked fight you can ':''}<a data-graduate="${esc(side)}">Move him up to Contenders</a> or <a data-retire="${esc(side)}">retire him</a>.</span>`}
 function cdivHTML(side){
   const F=FTR(side);if(!F)return`<p>That fighter isn't in your gym. <a data-go="gym">Back to your gym</a></p>`;
   if(myBout(side))return`<h1>Change Weight Division</h1><p>${esc(F.name)} already has a bout scheduled, so he can't change divisions until it's fought.</p><p><a data-go="gym">Back to your gym</a></p>`;
@@ -4026,7 +4026,7 @@ async function titleAct(fn,args){const el=$('#tdMsg');try{const{data,error}=awai
 function champsHTML(arg){const reg=arg==='bk'?'bk':arg==='rk'?'rk':'',P=reg==='bk'?'BK ':reg==='rk'?'RK ':'',COLS=reg==='rk'?['Rookie']:[...BELTS,'Crown'];
   return`<h1>${reg==='bk'?'Bare Knuckles ':reg==='rk'?'Rookie ':''}Champions</h1><p class="small">Region: ${[['','Contenders'],['rk','Rookies'],['bk','Bare Knuckles']].map(([r,n])=>r===reg?`<b>${n}</b>`:`<a data-go="champs${r?':'+r:''}">${n}</a>`).join(' | ')}</p><table class="grid"><tr><th>Division</th>${COLS.map(b=>`<th>${b==='Crown'?'&#9813; Crown':b}</th>`).join('')}</tr>
   ${(()=>{const m=currentChamps();return DIVS.map(([d])=>`<tr><td>${d}weight</td>${COLS.map(b=>{const c=m[P+d]&&m[P+d][b];return`<td>${c?`<a data-go="opub:${c.uid}:${encN(c.fid)}">${esc(fName(c.uid,c.fid))}</a><br><span class="small">${esc(gymOf(c.uid))}</span>${champRetired(c)?`<br><span class="small cr">${RETIRED_CHAMP_NOTE}</span>`:''}`:'<span class="mute">vacant</span>'}</td>`}).join('')}</tr>`).join('')})()}</table>
-  <p class="small mute">${reg==='rk'?'Rookies has one Rookie title per weight class, defended about every 2 weeks. A rookie who wins 10 Rookie title fights has finished his rookie career and moves up (or retires). ':''}World titles open in a division once 6 fighters reach status 18. Win all three and beat the #1 contender to win the &#9813; Contenders Crown; reach status 28 while holding it and you're a Legend. Golden Gloves East and West belts are for fighters under status 18. Win a WBC, WBA or WBO title fight to fill a belt. A champion who retires keeps his belt only until the next scheduling run; if he hasn't been brought back by then, the belt is vacated, he loses his win streak, and a fight for the vacant title is scheduled. A fighter with a bout scheduled is under contract: he can't retire until that fight is over.</p>`;
+  <p class="small mute">${reg==='rk'?'Rookies has one Rookie title per weight class, fought for only by rookies at 18/18 and defended about every 2 weeks. A rookie who wins 10 Rookie title fights has finished his rookie career and moves up (or retires). ':''}World titles open in a division once 6 fighters reach status 18. Win all three and beat the #1 contender to win the &#9813; Contenders Crown; reach status 28 while holding it and you're a Legend. Golden Gloves East and West belts are for fighters under status 18. Win a WBC, WBA or WBO title fight to fill a belt. A champion who retires keeps his belt only until the next scheduling run; if he hasn't been brought back by then, the belt is vacated, he loses his win streak, and a fight for the vacant title is scheduled. A fighter with a bout scheduled is under contract: he can't retire until that fight is over.</p>`;
 }
 const BELT_ICON=`<svg class="belt" viewBox="0 0 58 30"><rect x="1" y="11" width="56" height="9" rx="2" fill="#7a1a1a" stroke="#3d0b0b"/><ellipse cx="29" cy="15.5" rx="15" ry="13" fill="#e8b923" stroke="#8a6200" stroke-width="1.5"/><ellipse cx="29" cy="15.5" rx="10" ry="8.5" fill="#f6d65c" stroke="#a87800"/><path d="M23 13 l3 -4 l3 3 l3 -3 l3 4 v4 h-12z" fill="#b8860b"/><rect x="5" y="13" width="6" height="5" rx="1" fill="#e8b923"/><rect x="47" y="13" width="6" height="5" rx="1" fill="#e8b923"/></svg>`;
 /* world title belts by sanctioning body (original art): a fight for unified belts lists them in bouts.belt as "WBA/WBC" and shows each one */
@@ -4235,8 +4235,8 @@ const HELP_BODY={
   <li><b>Same schedule as Contenders:</b> one fight a week on his division's fight night, booked at least 3 days ahead.</li>
   <li><b>Fight-eve reminder:</b> the day before each rookie fight the Corner Coach sends you his opponent's record and a last check on your plan.</li>
   <li><b>Opponents:</b> rookie fighters from other gyms. They're beatable, but they won't hand you wins, and they learn from their own fights.</li>
-  <li><b>Rating and status top out at 18.</b> One Rookie title per weight class; 10 Rookie title wins and he moves up.</li>
-  <li><b>Graduation:</b> once a rookie reaches status 18 or has fought 100 rookie fights, he gets no more Rookies bouts. His page then offers two choices: <b>move him up to Contenders</b> (he keeps his abilities, record and rating) or <b>retire him</b>.</li>
+  <li><b>Rating and status top out at 18.</b> At 18/18 he fights for his weight class's Rookie title; 10 Rookie title wins and he moves up.</li>
+  <li><b>Graduation:</b> at 18/18 a rookie keeps fighting and joins the Rookie title picture. Once he has won 10 Rookie title fights or fought 100 rookie fights, he gets no more Rookies bouts. His page then offers two choices: <b>move him up to Contenders</b> (he keeps his abilities, record and rating) or <b>retire him</b>.</li>
   <li><b>The Corner Coach</b> sends you a private note after every fight saying what went wrong and what to try. See <a data-go="help:coach">The Corner Coach</a>.</li>
   <li>Rookies have their own <a data-go="frank">fighter rankings</a>, <a data-go="grank:rk">gym rankings</a> and press releases.</li></ul>`,
  numbers:()=>`<p>Small math choices decide a lot of fights. A fighter is "built right" when no point is wasted.</p>
@@ -4514,7 +4514,7 @@ if score &lt; 0 and round &gt;= 10 then 8/7/5</pre>`,
   <li><b>Call out:</b> after his first defense a world champion can call out another belt holder in his division. If the other side accepts, the unification fight is booked when both are free.</li>
   <li><b>The &#9813; Contenders Crown:</b> the undisputed champion (all three belts) fights the #1 contender for the Crown. The Crown champion defends every four weeks against the best man at status 25+, all his belts on the line. Reach status 28 while holding the Crown and he's a <b>Legend</b>, with a guaranteed place in the Hall of Fame.</li>
   <li>Champions get gold names and belt icons in the rankings and Pound for Pound, and their pages show their title reigns and defenses.</li>
-  <li>Rookies has one Rookie title per weight class, open to rookies (status up to 18), defended about every 2 weeks. A rookie who wins 10 Rookie title fights has finished his rookie career: move him up to Contenders or retire him. See the Rookie champions on the Champions page. Your gym page shows your Golden Gloves title-fight record on its own line.</li>
+  <li>Rookies has one Rookie title per weight class. Only rookies who have reached 18/18 fight for it; the champion defends about every 2 weeks. A rookie who wins 10 Rookie title fights (or reaches 100 rookie fights) has finished his rookie career: move him up to Contenders or retire him. See the Rookie champions on the Champions page. Your gym page shows your Golden Gloves title-fight record on its own line.</li>
   <li>Fighters are ranked inside their division, and the latest title fights show on the home page.</li>
   <li>See the <a data-go="champs">Champions</a>, <a data-go="frank">Fighter Rankings</a> and <a data-go="grank">Gym Rankings</a>.</li></ul>`,
  community:()=>`<ul><li><a data-go="forums">Forums</a>: everyone can read them, and members can post and reply. Keep posts in the right board.</li>

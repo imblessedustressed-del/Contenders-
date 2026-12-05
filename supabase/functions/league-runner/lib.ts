@@ -80,7 +80,8 @@ async function freeHumans(today: string, mins: number) {
 const gk = (u: string) => (/^00000000-0000-0000-0000-0000000000b[0-9a-f]$/.test(u) ? u.slice(-2) : /^00000000-0000-0000-0000-0000000000c[0-7]$/.test(u) ? "r" + u.slice(-1) : "small"); // big bot gym key: ...00b4 -> b4; rookie gyms ...00c0 -> r0
 // regions: "" Contenders, "bk" Bare Knuckles, "rk" Rookies (owner, Nov 15, 2026)
 const regOf = (F: any) => (F?.region === "bk" ? "bk" : F?.region === "rk" ? "rk" : "");
-const rkDone = (F: any) => F?.region === "rk" && (F._rk10 || (F.status || 0) >= 18 || ((F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2]) >= 100);
+const RK_CAP = 18;
+const rkDone = (F: any) => F?.region === "rk" && (F._rk10 || ((F.rec || [0, 0, 0])[0] + (F.rec || [0, 0, 0])[1] + (F.rec || [0, 0, 0])[2]) >= 100);
 const nm = (F: any) => String(F?.name || "?").trim();
 async function postReleases(list: Release[], log: string[]) {
   for (const r of list) {
@@ -440,7 +441,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           if (reg === "rk") { // Rookie title (owner, Dec 1, 2026): one belt per weight class, defended every 2 weeks
             if (beltBooked.has(kb(reg, div, RK_BELT))) continue;
             const h = H[kb(reg, div, RK_BELT)];
-            const cs = list.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
+            const cs = list.filter((x) => isFree(x) && (x.F.status || 0) >= RK_CAP && !(h && h.u === x.u && h.k === x.k)).sort(order); // only rookies at 18/18 fight for it (owner, Dec 5, 2026)
             if (h) { const c = champOf(RK_BELT); if (!c || !isFree(c) || !due(h)) continue; const opp = partner(c, cs); if (opp) bookTitle(c, opp, date, RK_BELT); }
             else for (const a of cs) { const b = partner(a, cs); if (b) { bookTitle(a, b, date, RK_BELT); break; } }
             continue;

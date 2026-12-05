@@ -110,7 +110,7 @@ export function scoutedPlan(F: any, gymKey: string, opp: any): string | null {
 }
 export function shouldRetire(F: any): string | null {
   const r = F.rec || [0, 0, 0, 0], n = r[0] + r[1] + r[2];
-  if (F.region === "rk" && ((F.status || 0) >= 18 || n >= 100)) return "graduated from the rookie ranks";
+  if (F.region === "rk" && (F._rk10 || n >= 100)) return "graduated from the rookie ranks";
   if ((F.aploss || 0) >= 3) return "worn down by too many wars";
   if (r[1] >= 4) return "the losses piled up"; // owner, Nov 29, 2026: four losses and he retires; the gym signs a replacement
   if (n >= 40) return "a long career";
