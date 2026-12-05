@@ -450,8 +450,8 @@ var RunnerLib = (() => {
   // ../supabase/functions/league-runner/lib.ts
   var sb;
   var MAX_FIGHTS = 250;
-  var ELITE_N = 20;
-  var ELITE_PCT = 0.75;
+  var ELITE_N = 50;
+  var ELITE_PCT = 0.8;
   var FIGHT_BUDGET_MS = 1e5;
   var HUMAN_LEAD = 3 * 24 * 60;
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

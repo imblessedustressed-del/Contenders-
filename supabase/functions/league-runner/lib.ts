@@ -18,7 +18,7 @@ import { challengeRelease, Release, resultRelease } from "./press.ts";
 
 let sb: any; // set by handle()
 const MAX_FIGHTS = 250;
-const ELITE_N = 20, ELITE_PCT = 0.75; // winning gyms meet the pros (owner, Dec 5, 2026) // per pass; the next pass picks up the rest
+const ELITE_N = 50, ELITE_PCT = 0.8; // "Mike Tyson's PunchOut rule" (owner, Dec 5, 2026): a manager's gym winning 80%+ of its last 50 decided fights meets the pros // per pass; the next pass picks up the rest
 // Supabase stops an edge function at about 150 s wall clock (free plan); a pass that was cut off never wrote its league_runs row
 // (Dec 2, 2026: two passes on the 187-bout card). So a pass stops starting new fights after FIGHT_BUDGET_MS, logs, and the next pass
 // (15 minutes later) carries on; booking still waits until every due fight is done (leftDue === 0).
