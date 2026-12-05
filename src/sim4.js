@@ -21,7 +21,7 @@ const GX={pow:1.02,agl:1.02,jab:1.08,fat:.9,chin:1.1,ip:.85,rec:.02,hurt:.03};
 /* Nov 30, 2026 (owner: "adjust whatever needs to be adjusted to keep us balanced"): live style report had Contenders Clinchers at 36% wins;
    clinchBase .5 -> 1 (still well under the pre-Nov 15 1.75). Bot round robin (6,960 bouts x 3 seeds): Clincher 45-48 -> 49-50%, every
    style 47-54%, draws about 1%. Heavyweights (hvClinchBase) and Bare Knuckles (bkClinchBase) unchanged. */
-const BAL={flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
+const BAL={spBase:1.5,spMin:0,spFade:5,spBody:1.08,spOpen:1.1,spCut:1.25,flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
 
 function newSev(){const r=rand();return r<2/3?1:r<8/9?2:r<26/27?3:4}
 /* nose and mouth injuries follow real ringside numbers (owner, Nov 17, 2026: "use real boxing statistics"): most are a bloody nose or a
@@ -96,6 +96,9 @@ function simulate(FA,FB,rounds,opt){
         case'ring':a.agl+=(HV?BAL.hvRingBase:BAL.ringBase)+Math.max(0,b.agl-ob.agl)/2;e.fat+=BAL.ringFat;e.notes.push('His AGL is increased by using the ring.');break;
         case'ropes':if(b.agl>ob.agl&&ob.agl>8)oa.agl=Math.max(8,oa.agl-(2/3)*(b.agl-ob.agl));a.agl-=1;e.notes.push('He is laying on the ropes.');break;
         case'outside':a.agl+=.5;a.spd+=.5;e.pow*=.85;e.notes.push('His POW is reduced by fighting outside.');break;
+        case'southpaw':{const used=S[i].spUsed||0;S[i].spUsed=used+1;
+          if(op.style!=='southpaw'){const k=Math.max(BAL.spMin,BAL.spBase*(1-used/BAL.spFade));a.spd+=k;if(me.tgt==='Body')e.dmgMul*=BAL.spBody;o.dmgMul*=BAL.spOpen;e.notes.push('His SPD is increased by switching to southpaw.')}
+          else e.notes.push('Southpaw against southpaw: no edge.');break}
         case'allout':e.dmgMul*=BAL.alloutGive;o.dmgMul*=BAL.alloutTake;e.notes.push('He is punching all out!');break;
       }
     }
@@ -163,7 +166,7 @@ function simulate(FA,FB,rounds,opt){
     const injNews=[[],[]];
     for(let i=0;i<2;i++){const j=1-i,X=S[i],Y=S[j],e=eff[i];
       Y.E-=D[i].end;Y.ipDmg+=D[i].base*(Y.gx?GX.ip:1);
-      let p=Math.pow(D[i].base,2)/10/100*(1+.005*Y.fights);
+      let p=Math.pow(D[i].base,2)/10/100*(1+.005*Y.fights);if(P[0].style==='southpaw'||P[1].style==='southpaw')p*=BAL.spCut;
       p*=e.tgt==='Head'||e.tgt==='Cut'?1.5:e.tgt==='Body'?.25:1;p*=CUTRES[Y.cutres]||1;p=Math.min(.5,p);
       for(const ex of Y.inj.slice()){
         if(rand()<p*(e.tgt==='Cut'?1.5:1)){
@@ -276,7 +279,7 @@ function scoreRound(st,kd,sl,PU,D){
 }
 function planLine(x,p){
   const st={inside:'is fighting inside (inside)',counter:pick(['is counter-punching (counter-punching)','waits for his opponent to make the first move (counter-punching)']),clinch:'is clinching a lot (clinching)',
-    ring:'is moving around the ring (ring)',feint:'is feinting a lot (feinting)',ropes:'is laying on the ropes (ropes)',outside:'is boxing from the outside (outside)',allout:'is punching all out (all-out)'}[p.style]
+    ring:'is moving around the ring (ring)',feint:'is feinting a lot (feinting)',ropes:'is laying on the ropes (ropes)',outside:'is boxing from the outside (outside)',southpaw:'switches to southpaw (southpaw)',allout:'is punching all out (all-out)'}[p.style]
     ||(p.agg>=9?'is very aggressive':p.def>=12?'is fighting defensively':p.pow>=9?'is loading up on power punches':'is boxing carefully');
   const tg={Head:" and he's head hunting",Body:' and goes to the body',Cut:' and goes after the cut',Opp:''}[p.tgt];
   return`${x.n} ${st}${tg}.${p.dirty?' He is fighting dirty!':''}`;
