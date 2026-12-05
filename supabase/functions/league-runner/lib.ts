@@ -11,7 +11,7 @@
 // This file is bundled by build.sh into /runner-lib.js on the site; the deployed edge function (index.ts) downloads it
 // and the engine (/engine-core.js) on every run, so pushing the site updates the runner. No redeploy needed.
 import { fightOne } from "./fight.ts";
-import { WORLD, GG, WORLD_STATUS, OPEN_COUNT, DEFEND_DAYS, UNIFY_DEFENSES, CROWN_DAYS, CROWN_STATUS, CHALLENGE_DAYS, PICK_HOURS, RK_BELT, RK_TITLES, coastOf, holdersFrom, champSide } from "./titles.ts";
+import { WORLD, GG, WORLD_STATUS, GG_STATUS, OPEN_COUNT, DEFEND_DAYS, UNIFY_DEFENSES, CROWN_DAYS, CROWN_STATUS, CHALLENGE_DAYS, PICK_HOURS, RK_BELT, RK_TITLES, coastOf, holdersFrom, champSide } from "./titles.ts";
 import { BK_TYPES, GYMS, makeFighter, PER_DIV, RK_PER_DIV, REG_TYPES, PRO_TYPES, PRO_RATING, rnd, scoutedPlan, shouldRetire, learn, typeOf, defaultGene, isRkKey } from "./botgen.ts";
 import { COACH_ID, coachNote } from "./coach.ts";
 import { challengeRelease, Release, resultRelease } from "./press.ts";
@@ -409,7 +409,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         const everOpen = new Set<string>(); tb.forEach((b) => { if (String(b.belt).split("/").some((bl) => WORLD.includes(bl))) everOpen.add((b.region || "") + "|" + b.div); });
         // Golden Gloves graduates: anyone who has held a Golden Gloves belt (first in line for a world title shot)
         const ggEver = new Set<string>(); tb.forEach((b) => { if (b.status === "done" && b.summary?.w != null && String(b.belt).split("/").some((bl) => GG.includes(bl))) ggEver.add(b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid)); });
-        // a Golden Gloves champion who reaches status 18 graduates: the belt goes vacant for the next man
+        // a Golden Gloves champion who reaches status 28 graduates: the belt goes vacant for the next man
         for (const [key, h] of Object.entries(H)) {
           const [reg, div, bl] = key.split("|"); if (!GG.includes(bl) || beltBooked.has(key)) continue;
           const F = S[h.u]?.[h.k];
@@ -559,10 +559,10 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
             // the other gyms answer a manager's call-out right away (they always accept)
             for (const r of myReqs.filter((r) => r.kind === "callout" && r.status === "pending" && P[r.to_user]?.is_bot)) done.push([r.id, "accepted"]);
           }
-          // --- Golden Gloves East and West (under status 18) ---
+          // --- Golden Gloves East and West (status 18-27) ---
           for (const bl of GG) {
             if (beltBooked.has(kb(reg, div, bl))) continue;
-            const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) < WORLD_STATUS);
+            const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) >= GG_STATUS && (x.F.status || 0) < WORLD_STATUS);
             const h = H[kb(reg, div, bl)];
             const cs = coast.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
             if (h) {

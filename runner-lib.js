@@ -67,12 +67,13 @@ var RunnerLib = (() => {
   var GG = ["GG East", "GG West"];
   var RK_BELT = "Rookie";
   var RK_TITLES = 10;
-  var WORLD_STATUS = 18;
+  var WORLD_STATUS = 28;
+  var GG_STATUS = 18;
   var OPEN_COUNT = 6;
   var DEFEND_DAYS = 14;
   var UNIFY_DEFENSES = 2;
   var CROWN_DAYS = 28;
-  var CROWN_STATUS = 25;
+  var CROWN_STATUS = 28;
   var CHALLENGE_DAYS = 28;
   var PICK_HOURS = 48;
   var WEST = /\b(washington|oregon|california|nevada|idaho|montana|wyoming|utah|arizona|new mexico|colorado|texas|oklahoma|kansas|nebraska|north dakota|south dakota|minnesota|iowa|missouri|arkansas|louisiana|alaska|hawaii)\b/i;
@@ -1235,7 +1236,7 @@ var RunnerLib = (() => {
             }
             for (const bl of GG) {
               if (beltBooked.has(kb(reg, div, bl))) continue;
-              const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) < WORLD_STATUS);
+              const coast = list.filter((x) => x.coast === bl && (x.F.status || 0) >= GG_STATUS && (x.F.status || 0) < WORLD_STATUS);
               const h = H[kb(reg, div, bl)];
               const cs = coast.filter((x) => isFree(x) && !(h && h.u === x.u && h.k === x.k)).sort(order);
               if (h) {
