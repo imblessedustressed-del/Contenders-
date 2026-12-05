@@ -481,11 +481,12 @@ function fightFans(f,belt,tier){const r=f.result,d=[0,0];
     if(r.decision&&/split|majority|draw/i.test(r.type))x+=5;
     d[i]=x}
   return d}
+const tvRamp=r=>Math.min(1,Math.pow(Math.max(r[0]||0,r[1]||0)/15,2));
 function broadcastResult(tier,fans,ratings,homes,held,purse){const draw=(fans[0]||0)+(fans[1]||0)+3*((ratings[0]||0)+(ratings[1]||0)),luck=.9+.2*Math.random();
   const tot=Math.max(1,(purse[0]||0)+(purse[1]||0)),sh=[(purse[0]||0)/tot,(purse[1]||0)/tot];
   if(tier==='ppv'){const um=held>=3?1.5:held>=2?1.2:1;const buys=Math.round(300*Math.pow(draw,1.5)*um*luck/1000)*1000;const pool=buys*PPV_PRICE*.25;
     return{tier,buys,regions:regionSplit(buys,homes),pay:sh.map(x=>Math.round(pool*x/10)*10)}}
-  if(tier==='tv'||tier==='undercard'){const viewers=Math.round((300000+10000*draw)*luck/10000)*10000;const pool=viewers*.10;return{tier,viewers,pay:sh.map(x=>Math.round(pool*x/10)*10)}}
+  if(tier==='tv'||tier==='undercard'){const viewers=Math.round((300000+10000*draw)*luck/10000)*10000;const pool=viewers*.10*tvRamp(ratings);return{tier,viewers,pay:sh.map(x=>Math.round(pool*x/10)*10)}}
   return{tier:'stream',pay:[0,0]}}
 const BUILDS={'very light':.96,light:.98,normal:1,heavy:1.02,'very heavy':1.04};
 function natWeight(F){const h=HT(F);return Math.round((160+9.2*(h-68))*(BUILDS[F.build||'normal']||1)+((F.str||12)-12)*1.5-((F.agl||12)-12)*1.0)}

@@ -989,7 +989,7 @@ function condText(x,after){
 /* ================= SHARED DATA (Supabase: accounts, forums, messages) ================= */
 cleanSlate();
 const SB_URL='https://ojsphhzgzbxmnfcbitqb.supabase.co',SB_KEY='sb_publishable_SWO9WhiSkoVhflY5CmY08A_hlqCEJSi';
-const BUILD='1796482261';
+const BUILD='1796482583';
 /* A tab left open on an older build must not save over newer data: if the site has been updated, reload before anything else is saved. */
 let staleBuild=false;
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
@@ -3168,11 +3168,14 @@ function fightFans(f,belt,tier){const r=f.result,d=[0,0];
     d[i]=x}
   return d}
 /* ratings and broadcast money for a finished fight */
+/* TV money grows with the fighters' standing (owner, Dec 5, 2026: "keep their earnings realistic"): real prospects make about $1,500-7,000 a fight;
+   TV rights reach full value only around rating 15 (ramp = (higher rating / 15)^2, so rating 3 = 4%, 8 = 28%, 12 = 64%) */
+const tvRamp=r=>Math.min(1,Math.pow(Math.max(r[0]||0,r[1]||0)/15,2));
 function broadcastResult(tier,fans,ratings,homes,held,purse){const draw=(fans[0]||0)+(fans[1]||0)+3*((ratings[0]||0)+(ratings[1]||0)),luck=.9+.2*Math.random();
   const tot=Math.max(1,(purse[0]||0)+(purse[1]||0)),sh=[(purse[0]||0)/tot,(purse[1]||0)/tot];
   if(tier==='ppv'){const um=held>=3?1.5:held>=2?1.2:1;const buys=Math.round(300*Math.pow(draw,1.5)*um*luck/1000)*1000;const pool=buys*PPV_PRICE*.25;
     return{tier,buys,regions:regionSplit(buys,homes),pay:sh.map(x=>Math.round(pool*x/10)*10)}}
-  if(tier==='tv'||tier==='undercard'){const viewers=Math.round((300000+10000*draw)*luck/10000)*10000;const pool=viewers*.10;return{tier,viewers,pay:sh.map(x=>Math.round(pool*x/10)*10)}}
+  if(tier==='tv'||tier==='undercard'){const viewers=Math.round((300000+10000*draw)*luck/10000)*10000;const pool=viewers*.10*tvRamp(ratings);return{tier,viewers,pay:sh.map(x=>Math.round(pool*x/10)*10)}}
   return{tier:'stream',pay:[0,0]}}
 const fanLine=F=>`Fan following: <b>${F.fans||0}</b>.${F.ppv?` His fights have sold <b>${(F.ppv).toLocaleString('en-US')}</b> pay-per-views.`:''}`;
 const big=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+' million':n.toLocaleString('en-US');

@@ -343,7 +343,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       };
       const rows: any[] = [];
       const book = (a: any, b: any, date: string, botOnly: boolean) => {
-        const ra = a.F.rating || 0, rb = b.F.rating || 0, contender = Math.max(ra, rb) >= 3;
+        const ra = a.F.rating || 0, rb = b.F.rating || 0, contender = Math.max(ra, rb) >= 8; // arena + TV from rating 8 (owner, Dec 5, 2026: realistic earnings; was 3)
         const v: any = C.pickVenue(C.venueTier(a.F.div, ra, rb, null, 1, contender));
         v.tv = C.broadcastTier(null, 1, contender);
         rows.push({ fight_date: date, div: a.F.div, red_user: a.u, red_fid: a.k, blue_user: b.u, blue_fid: b.k, belt: null, rounds: a.reg === "bk" ? 25 : 12, region: a.reg || null, status: "scheduled", venue: v, bot_only: botOnly });
