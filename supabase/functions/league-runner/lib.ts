@@ -17,7 +17,8 @@ import { COACH_ID, coachNote } from "./coach.ts";
 import { challengeRelease, Release, resultRelease } from "./press.ts";
 
 let sb: any; // set by handle()
-const MAX_FIGHTS = 250; // per pass; the next pass picks up the rest
+const MAX_FIGHTS = 250;
+const ELITE_N = 20, ELITE_PCT = 0.75; // winning gyms meet the pros (owner, Dec 5, 2026) // per pass; the next pass picks up the rest
 // Supabase stops an edge function at about 150 s wall clock (free plan); a pass that was cut off never wrote its league_runs row
 // (Dec 2, 2026: two passes on the 187-bout card). So a pass stops starting new fights after FIGHT_BUDGET_MS, logs, and the next pass
 // (15 minutes later) carries on; booking still waits until every due fight is done (leftDue === 0).
@@ -158,6 +159,22 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       if (b.summary?.w == null) continue; const x = b.summary.w === 0 ? pk(b.red_user, b.red_fid) : pk(b.blue_user, b.blue_fid); rkw.set(x, (rkw.get(x) || 0) + 1);
     }
     for (const [x, n] of rkw) if (n >= RK_TITLES) { const i = x.indexOf(":"), u = x.slice(0, i), k = x.slice(i + 1); const F = S[u]?.[k]; if (F) Object.defineProperty(F, "_rk10", { value: true, enumerable: false }); }
+    // Winning gyms meet the pros (owner, Dec 5, 2026: "we haven't lost a fight this week... making it harder"): a manager's gym that won
+    // ELITE_PCT+ of its last ELITE_N decided Contenders fights gets pro opponents (and the bots' smarter fight-night lines) for every
+    // Contenders fighter, from his first fight. New and struggling gyms keep the regular field.
+    const elite = new Set<string>();
+    {
+      const hb = (await sb.from("bouts").select("red_user,blue_user,summary,fight_date,id").eq("status", "done").eq("bot_only", false).is("region", null).order("fight_date", { ascending: false }).order("id", { ascending: false }).limit(3000)).data || [];
+      const tally: Record<string, number[]> = {};
+      for (const b of hb) {
+        const w = b.summary?.w; if (w == null) continue;
+        for (const [side, u] of [[0, b.red_user], [1, b.blue_user]] as [number, string][]) {
+          const t = (tally[u] ||= []); if (t.length < ELITE_N) t.push(w === side ? 1 : 0);
+        }
+      }
+      for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_N && t.reduce((a, b) => a + b, 0) / t.length >= ELITE_PCT) elite.add(u);
+    }
+    const proLevel = (u: string, F: any) => (F.rating || 0) >= PRO_RATING || (elite.has(u) && !P[u]?.is_bot && !F.region);
 
     // 2) fight due bouts
     if (!bookOnly && !quick) {
@@ -176,8 +193,8 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         if (B.bot_only && !B.belt && Math.abs(apOf(FA) - apOf(FB)) > 1) { await sb.from("bouts").update({ status: "cancelled" }).eq("id", B.id).eq("status", "scheduled"); log.push(`bout ${B.id}: cancelled, no longer a fair match`); continue; }
         try {
           // bots scout the opponent's public record and adjust tonight's plan
-          const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), FB) || FA.plan } : FA;
-          const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), FA) || FB.plan } : FB;
+          const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), proLevel(B.blue_user, FB) ? { ...FB, rating: Math.max(FB.rating || 0, PRO_RATING) } : FB) || FA.plan } : FA;
+          const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), proLevel(B.red_user, FA) ? { ...FA, rating: Math.max(FA.rating || 0, PRO_RATING) } : FA) || FB.plan } : FB;
           const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" }, champSide(B, H0));
           [[B.red_user, FA, 0], [B.blue_user, FB, 1]].forEach(([u, F0, i]: any) => {
             if (!P[u]?.is_bot) return;
@@ -574,7 +591,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         const bumpable = (b: any) => { const x = bump.get(pk(b.u, b.k)); return !!x && x.date >= date && !before(b); };
         const open2 = (b: any) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
         let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
-        if (h.reg === "" && (h.F.rating || 0) >= PRO_RATING) {
+        if (h.reg === "" && proLevel(h.u, h.F)) {
           const pros = cands.filter((b) => b.F.pro);
           if (pros.length) cands = pros; // no status-fair pro free: an experienced regular opponent at his level instead; never a brand-new 0/0 signing (owner, Nov 29, 2026)
         }

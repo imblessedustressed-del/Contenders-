@@ -450,6 +450,8 @@ var RunnerLib = (() => {
   // ../supabase/functions/league-runner/lib.ts
   var sb;
   var MAX_FIGHTS = 250;
+  var ELITE_N = 20;
+  var ELITE_PCT = 0.75;
   var FIGHT_BUDGET_MS = 1e5;
   var HUMAN_LEAD = 3 * 24 * 60;
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -603,6 +605,21 @@ var RunnerLib = (() => {
         const F = S[u]?.[k];
         if (F) Object.defineProperty(F, "_rk10", { value: true, enumerable: false });
       }
+      const elite = /* @__PURE__ */ new Set();
+      {
+        const hb = (await sb.from("bouts").select("red_user,blue_user,summary,fight_date,id").eq("status", "done").eq("bot_only", false).is("region", null).order("fight_date", { ascending: false }).order("id", { ascending: false }).limit(3e3)).data || [];
+        const tally = {};
+        for (const b of hb) {
+          const w = b.summary?.w;
+          if (w == null) continue;
+          for (const [side, u] of [[0, b.red_user], [1, b.blue_user]]) {
+            const t = tally[u] ||= [];
+            if (t.length < ELITE_N) t.push(w === side ? 1 : 0);
+          }
+        }
+        for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_N && t.reduce((a, b) => a + b, 0) / t.length >= ELITE_PCT) elite.add(u);
+      }
+      const proLevel = (u, F) => (F.rating || 0) >= PRO_RATING || elite.has(u) && !P[u]?.is_bot && !F.region;
       if (!bookOnly && !quick) {
         const tb0 = await all(() => sb.from("bouts").select("id,div,region,belt,status,summary,fight_date,red_user,red_fid,blue_user,blue_fid").not("belt", "is", null).eq("status", "done"));
         const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
@@ -625,8 +642,8 @@ var RunnerLib = (() => {
             continue;
           }
           try {
-            const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), FB) || FA.plan } : FA;
-            const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), FA) || FB.plan } : FB;
+            const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), proLevel(B.blue_user, FB) ? { ...FB, rating: Math.max(FB.rating || 0, PRO_RATING) } : FB) || FA.plan } : FA;
+            const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), proLevel(B.red_user, FA) ? { ...FA, rating: Math.max(FA.rating || 0, PRO_RATING) } : FA) || FB.plan } : FB;
             const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" }, champSide(B, H0));
             [[B.red_user, FA, 0], [B.blue_user, FB, 1]].forEach(([u, F0, i]) => {
               if (!P[u]?.is_bot) return;
@@ -1112,8 +1129,8 @@ var RunnerLib = (() => {
                 const crown = holds(reg, div, c.u, c.k, ["Crown"]).length > 0;
                 if (!crown && !undisputed(c)) continue;
                 if (addDays(lastTitle(c), crown ? CROWN_DAYS : DEFEND_DAYS) > date) continue;
-                const cs = contenders(), elite = cs.filter((x) => (x.F.status || 0) >= CROWN_STATUS);
-                const opp = partner(c, crown && elite.length ? elite : cs) || partner(c, cs);
+                const cs = contenders(), elite2 = cs.filter((x) => (x.F.status || 0) >= CROWN_STATUS);
+                const opp = partner(c, crown && elite2.length ? elite2 : cs) || partner(c, cs);
                 if (!opp) {
                   log.push(`title: no fair challenger for the ${div} Crown fight (${nm(c.F)})`);
                   continue;
@@ -1264,7 +1281,7 @@ var RunnerLib = (() => {
           };
           const open2 = (b) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
           let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
-          if (h.reg === "" && (h.F.rating || 0) >= PRO_RATING) {
+          if (h.reg === "" && proLevel(h.u, h.F)) {
             const pros = cands.filter((b) => b.F.pro);
             if (pros.length) cands = pros;
           }
