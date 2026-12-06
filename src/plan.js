@@ -1,5 +1,5 @@
 /* ================= WeBL FIGHT PLAN LANGUAGE ================= */
-const PLAN_STYLES=['inside','clinch','feint','counter','ring','ropes','outside','allout','southpaw'];
+const PLAN_STYLES=['inside','clinch','feint','counter','ring','ropes','outside','allout','southpaw','orthodox'];
 const OPP_STATES={strong:2,tired:1,exhausted:0,weak:0,hurt:0}; // WeBL scale: 2 strong, 1 tired, 0 weak/exhausted
 function tokenize(src){
   const toks=[];let i=0;
