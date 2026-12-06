@@ -148,7 +148,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     if (vac.error) log.push("vacate: " + vac.error.message); else vacated = (vac.data || []).length;
 
     // load gyms
-    const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off,location"));
+    const profs = await all(() => sb.from("profiles").select("id,gym,is_bot,coach_off,location,created_at,pro_start"));
     const P: Record<string, any> = Object.fromEntries(profs.map((p) => [p.id, p]));
     const states = await all(() => sb.from("gym_state").select("user_id,data"));
     const S: Record<string, any> = Object.fromEntries(states.map((s) => [s.user_id, s.data || {}]));
@@ -174,7 +174,14 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       }
       for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_MIN && t.reduce((a, b) => a + b, 0) / t.length > ELITE_PCT) elite.add(u);
     }
-    const proLevel = (u: string, F: any) => (F.rating || 0) >= PRO_RATING || (elite.has(u) && !P[u]?.is_bot && !F.region);
+    // New gyms' first month (owner, Dec 6, 2026): gyms created from Dec 6 face regular bots in week 1, regular bots with the pros'
+    // fight-night lines in week 2, pros from week 3. pro_start (commissioner flag: a recognized WeBL veteran) = pros from the first fight.
+    const RAMP_FROM = "2026-12-06";
+    const gymTier = (u: string) => { const pr = P[u]; if (!pr || pr.is_bot) return 0; if (pr.pro_start) return 2;
+      const c = String(pr.created_at || "").slice(0, 10); if (!c || c < RAMP_FROM) return 0;
+      const days = (Date.parse(realToday) - Date.parse(c)) / 864e5; return days >= 14 ? 2 : days >= 7 ? 1 : 0; };
+    const proLevel = (u: string, F: any) => (F.rating || 0) >= PRO_RATING || (!F.region && !P[u]?.is_bot && (elite.has(u) || gymTier(u) >= 2));
+    const proLinesFor = (u: string, F: any) => proLevel(u, F) || (!F.region && gymTier(u) >= 1);
 
     // 2) fight due bouts
     if (!bookOnly && !quick) {
@@ -195,8 +202,8 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         if (B.bot_only && !B.belt && Math.abs(apOf(FA) - apOf(FB)) > 1) { await sb.from("bouts").update({ status: "cancelled" }).eq("id", B.id).eq("status", "scheduled"); log.push(`bout ${B.id}: cancelled, no longer a fair match`); continue; }
         try {
           // bots scout the opponent's public record and adjust tonight's plan
-          const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), proLevel(B.blue_user, FB) ? { ...FB, rating: Math.max(FB.rating || 0, PRO_RATING) } : FB) || FA.plan } : FA;
-          const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), proLevel(B.red_user, FA) ? { ...FA, rating: Math.max(FA.rating || 0, PRO_RATING) } : FA) || FB.plan } : FB;
+          const FA2 = P[B.red_user]?.is_bot ? { ...FA, plan: scoutedPlan(FA, gk(B.red_user), proLinesFor(B.blue_user, FB) ? { ...FB, rating: Math.max(FB.rating || 0, PRO_RATING) } : FB) || FA.plan } : FA;
+          const FB2 = P[B.blue_user]?.is_bot ? { ...FB, plan: scoutedPlan(FB, gk(B.blue_user), proLinesFor(B.red_user, FA) ? { ...FA, rating: Math.max(FA.rating || 0, PRO_RATING) } : FA) || FB.plan } : FB;
           const o = fightOne(C, B, { F: FA2, gym: P[B.red_user]?.gym || "" }, { F: FB2, gym: P[B.blue_user]?.gym || "" }, champSide(B, H0));
           [[B.red_user, FA, 0], [B.blue_user, FB, 1]].forEach(([u, F0, i]: any) => {
             if (!P[u]?.is_bot) return;
