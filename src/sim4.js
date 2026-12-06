@@ -21,7 +21,7 @@ const GX={pow:1.02,agl:1.02,jab:1.08,fat:.9,chin:1.1,ip:.85,rec:.02,hurt:.03};
 /* Nov 30, 2026 (owner: "adjust whatever needs to be adjusted to keep us balanced"): live style report had Contenders Clinchers at 36% wins;
    clinchBase .5 -> 1 (still well under the pre-Nov 15 1.75). Bot round robin (6,960 bouts x 3 seeds): Clincher 45-48 -> 49-50%, every
    style 47-54%, draws about 1%. Heavyweights (hvClinchBase) and Bare Knuckles (bkClinchBase) unchanged. */
-const BAL={lfBase:1,lfMin:.4,lfBody:1.05,lfOpen:1.05,lfCut:1.15,spBase:1.5,spMin:0,spFade:5,spBody:1.08,spOpen:1.1,spCut:1.25,flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
+const BAL={lfInside:.25,lfBase:1,lfMin:.4,lfBody:1.05,lfOpen:1.05,lfCut:1.15,spBase:1.5,spMin:0,spFade:5,spBody:1.08,spOpen:1.1,spCut:1.25,flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
 
 function newSev(){const r=rand();return r<2/3?1:r<8/9?2:r<26/27?3:4}
 /* nose and mouth injuries follow real ringside numbers (owner, Nov 17, 2026: "use real boxing statistics"): most are a bloody nose or a
@@ -88,7 +88,7 @@ function simulate(FA,FB,rounds,opt){
     const A=base.map(b=>({...b}));
     /* stance (Dec 6, 2026): a natural lefty (F.lefty) fights southpaw all fight; (southpaw)/(orthodox) switch away from his natural stance */
     const ST=[0,1].map(i=>P[i].style==='southpaw'?1:P[i].style==='orthodox'?0:S[i].lefty);
-    for(let i=0;i<2;i++){const j=1-i;if(S[i].lefty&&ST[i]===1&&ST[j]===0){const k=BAL.lfMin+(BAL.lfBase-BAL.lfMin)*Math.max(0,1-(r-1)/Math.max(1,rounds-1));A[i].spd+=k;if(P[i].tgt==='Body')eff[i].dmgMul*=BAL.lfBody;eff[j].dmgMul*=BAL.lfOpen;eff[i].notes.push('He is a natural southpaw.')}}
+    for(let i=0;i<2;i++){const j=1-i;if(S[i].lefty&&ST[i]===1&&ST[j]===0){const k=BAL.lfMin+(BAL.lfBase-BAL.lfMin)*Math.max(0,1-(r-1)/Math.max(1,rounds-1))*(P[j].style==='inside'?BAL.lfInside:1);A[i].spd+=k;if(P[i].tgt==='Body')eff[i].dmgMul*=BAL.lfBody;eff[j].dmgMul*=BAL.lfOpen;eff[i].notes.push('He is a natural southpaw.')}}
     SWT=ST[0]!==ST[1];
     for(let i=0;i<2;i++){const j=1-i,me=P[i],op=P[j],e=eff[i],o=eff[j],b=base[i],ob=base[j],a=A[i],oa=A[j];
       switch(me.style){
