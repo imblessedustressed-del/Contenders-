@@ -21,7 +21,7 @@ const GX={pow:1.02,agl:1.02,jab:1.08,fat:.9,chin:1.1,ip:.85,rec:.02,hurt:.03};
 /* Nov 30, 2026 (owner: "adjust whatever needs to be adjusted to keep us balanced"): live style report had Contenders Clinchers at 36% wins;
    clinchBase .5 -> 1 (still well under the pre-Nov 15 1.75). Bot round robin (6,960 bouts x 3 seeds): Clincher 45-48 -> 49-50%, every
    style 47-54%, draws about 1%. Heavyweights (hvClinchBase) and Bare Knuckles (bkClinchBase) unchanged. */
-const BAL={spBase:1.5,spMin:0,spFade:5,spBody:1.08,spOpen:1.1,spCut:1.25,flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
+const BAL={lfBase:1,lfMin:.4,lfBody:1.05,lfOpen:1.05,lfCut:1.15,spBase:1.5,spMin:0,spFade:5,spBody:1.08,spOpen:1.1,spCut:1.25,flashEnd:.6,flashKO:6,bkTieDmg:.02,tcStart:.35,tcFloor:.3,refEnd:.25,refLand:8,refRounds:2,counterDiv:6,counterStr:0,counterAgg:.8,counterFloor:.5,alloutGive:2,alloutTake:2.75,kpMul:3.75,wtPct:10,giantPer10:.5,smallMan:false,hvSpd:.45,hvClinchBase:-.5,hvClinchAggLoss:.4,hvCounterAgg:.94,hvInsideBase:2.25,hvRingBase:1.25,ringBase:1.75,ringFat:.4,clinchBase:1,clinchAggLoss:.2,bkClinchBase:.75,bkClinchAggLoss:.2,insideBase:1,tieDmg:.015};
 
 function newSev(){const r=rand();return r<2/3?1:r<8/9?2:r<26/27?3:4}
 /* nose and mouth injuries follow real ringside numbers (owner, Nov 17, 2026: "use real boxing statistics"): most are a bloody nose or a
@@ -41,7 +41,7 @@ function prep(F,c){
   let str=F.str,kp=F.kp;const cap=Math.floor(str/3);if(kp>cap){str+=kp-cap;kp=cap}
   let parsed;try{parsed=parsePlan(typeof F.plan==='string'?F.plan:'6/6/8')}catch(e){parsed={stmts:[],errors:[]}}
   const pm=F.primeMul||1,gp=F.gx?GX.pow:1,ga=F.gx?GX.agl:1;
-  return{F,c,n:escS(lastName(F.name)),str:str*pm*gp,kp,spd:F.spd*pm,agl:F.agl*pm*ga,chn:F.chn,cnd:F.cnd,hgt:F.hgt,cutres:F.cut,E0:10*F.cnd,E:10*F.cnd*(F.endMul||1),inj:[],fw:F.fightW||0,gx:F.gx?1:0,
+  return{F,c,n:escS(lastName(F.name)),str:str*pm*gp,kp,spd:F.spd*pm,agl:F.agl*pm*ga,chn:F.chn,cnd:F.cnd,hgt:F.hgt,cutres:F.cut,lefty:F.lefty?1:0,E0:10*F.cnd,E:10*F.cnd*(F.endMul||1),inj:[],fw:F.fightW||0,gx:F.gx?1:0,
     parsed,perc:0,won:0,lost:0,stuns:0,kds:0,warn:0,endFrac:1,ipDmg:0,
     fights:(F.rec||[0,0,0]).slice(0,3).reduce((a,b)=>a+b,0),
     giant:BAL.giantPer10&&(F.divLim||0)>=200&&(F.minW||0)>200?((F.minW-200)/10)*BAL.giantPer10:0};
@@ -71,6 +71,7 @@ function simulate(FA,FB,rounds,opt){
   /* Bare Knuckles region (both fighters BK): 25 rounds, 5% recovery, no doctor, eyes shut = forced clinch, decided by knockdowns then stuns */
   const BK=!!(FA.bk&&FB.bk);out.bk=BK;S.forEach(x=>{x.ded=0;x.bk=BK});
   const run=[0,0];
+  let SWT=false;
   for(let r=1;r<=rounds&&!out.result;r++){
     const CH=S.map((x,i)=>choosePlan(x.parsed,ctxFor(S,i,r)));
     const P=CH.map(c=>({...c.tactic}));
@@ -85,6 +86,10 @@ function simulate(FA,FB,rounds,opt){
     const eff=P.map(p=>({...p,dmgMul:1,recvMul:1,fat:0,rest:Math.max(0,20-p.agg-p.pow-p.def),notes:[]}));
     const base=S.map(x=>({str:x.str,spd:x.spd,agl:x.agl}));
     const A=base.map(b=>({...b}));
+    /* stance (Dec 6, 2026): a natural lefty (F.lefty) fights southpaw all fight; (southpaw)/(orthodox) switch away from his natural stance */
+    const ST=[0,1].map(i=>P[i].style==='southpaw'?1:P[i].style==='orthodox'?0:S[i].lefty);
+    for(let i=0;i<2;i++){const j=1-i;if(S[i].lefty&&ST[i]===1&&ST[j]===0){const k=BAL.lfMin+(BAL.lfBase-BAL.lfMin)*Math.max(0,1-(r-1)/Math.max(1,rounds-1));A[i].spd+=k;if(P[i].tgt==='Body')eff[i].dmgMul*=BAL.lfBody;eff[j].dmgMul*=BAL.lfOpen;eff[i].notes.push('He is a natural southpaw.')}}
+    SWT=ST[0]!==ST[1];
     for(let i=0;i<2;i++){const j=1-i,me=P[i],op=P[j],e=eff[i],o=eff[j],b=base[i],ob=base[j],a=A[i],oa=A[j];
       switch(me.style){
         case'inside':a.str+=(HV?BAL.hvInsideBase:BAL.insideBase)+Math.max(0,b.str-ob.str)/2;o.dmgMul*=1.1;e.notes.push('His STR is increased by fighting inside.');break;
@@ -96,9 +101,10 @@ function simulate(FA,FB,rounds,opt){
         case'ring':a.agl+=(HV?BAL.hvRingBase:BAL.ringBase)+Math.max(0,b.agl-ob.agl)/2;e.fat+=BAL.ringFat;e.notes.push('His AGL is increased by using the ring.');break;
         case'ropes':if(b.agl>ob.agl&&ob.agl>8)oa.agl=Math.max(8,oa.agl-(2/3)*(b.agl-ob.agl));a.agl-=1;e.notes.push('He is laying on the ropes.');break;
         case'outside':a.agl+=.5;a.spd+=.5;e.pow*=.85;e.notes.push('His POW is reduced by fighting outside.');break;
-        case'southpaw':{const used=S[i].spUsed||0;S[i].spUsed=used+1;
-          if(op.style!=='southpaw'){const k=Math.max(BAL.spMin,BAL.spBase*(1-used/BAL.spFade));a.spd+=k;if(me.tgt==='Body')e.dmgMul*=BAL.spBody;o.dmgMul*=BAL.spOpen;e.notes.push('His SPD is increased by switching to southpaw.')}
-          else e.notes.push('Southpaw against southpaw: no edge.');break}
+        case'southpaw':case'orthodox':{const sw=me.style==='southpaw'?!S[i].lefty:!!S[i].lefty;if(!sw){e.notes.push('He is already fighting '+me.style+'.');break}
+          const used=S[i].spUsed||0;S[i].spUsed=used+1;
+          if(ST[i]!==ST[j]){const k=Math.max(BAL.spMin,BAL.spBase*(1-used/BAL.spFade));a.spd+=k;if(me.tgt==='Body')e.dmgMul*=BAL.spBody;o.dmgMul*=BAL.spOpen;e.notes.push('His SPD is increased by switching to '+me.style+'.')}
+          else e.notes.push('Same stance as the other man: no edge.');break}
         case'allout':e.dmgMul*=BAL.alloutGive;o.dmgMul*=BAL.alloutTake;e.notes.push('He is punching all out!');break;
       }
     }
@@ -166,7 +172,7 @@ function simulate(FA,FB,rounds,opt){
     const injNews=[[],[]];
     for(let i=0;i<2;i++){const j=1-i,X=S[i],Y=S[j],e=eff[i];
       Y.E-=D[i].end;Y.ipDmg+=D[i].base*(Y.gx?GX.ip:1);
-      let p=Math.pow(D[i].base,2)/10/100*(1+.005*Y.fights);if(P[0].style==='southpaw'||P[1].style==='southpaw')p*=BAL.spCut;
+      let p=Math.pow(D[i].base,2)/10/100*(1+.005*Y.fights);if(P[0].style==='southpaw'||P[1].style==='southpaw'||P[0].style==='orthodox'||P[1].style==='orthodox')p*=BAL.spCut;else if(SWT)p*=BAL.lfCut;
       p*=e.tgt==='Head'||e.tgt==='Cut'?1.5:e.tgt==='Body'?.25:1;p*=CUTRES[Y.cutres]||1;p=Math.min(.5,p);
       for(const ex of Y.inj.slice()){
         if(rand()<p*(e.tgt==='Cut'?1.5:1)){
@@ -279,7 +285,7 @@ function scoreRound(st,kd,sl,PU,D){
 }
 function planLine(x,p){
   const st={inside:'is fighting inside (inside)',counter:pick(['is counter-punching (counter-punching)','waits for his opponent to make the first move (counter-punching)']),clinch:'is clinching a lot (clinching)',
-    ring:'is moving around the ring (ring)',feint:'is feinting a lot (feinting)',ropes:'is laying on the ropes (ropes)',outside:'is boxing from the outside (outside)',southpaw:'switches to southpaw (southpaw)',allout:'is punching all out (all-out)'}[p.style]
+    ring:'is moving around the ring (ring)',feint:'is feinting a lot (feinting)',ropes:'is laying on the ropes (ropes)',outside:'is boxing from the outside (outside)',southpaw:'switches to southpaw (southpaw)',orthodox:'switches to orthodox (orthodox)',allout:'is punching all out (all-out)'}[p.style]
     ||(p.agg>=9?'is very aggressive':p.def>=12?'is fighting defensively':p.pow>=9?'is loading up on power punches':'is boxing carefully');
   const tg={Head:" and he's head hunting",Body:' and goes to the body',Cut:' and goes after the cut',Opp:''}[p.tgt];
   return`${x.n} ${st}${tg}.${p.dirty?' He is fighting dirty!':''}`;
