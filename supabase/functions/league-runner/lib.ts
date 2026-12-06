@@ -183,6 +183,8 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       const vac0 = (await sb.from("vacancies").select("belt,bout_id")).data || [];
       let H0 = holdersFrom(tb0, vac0);
       const due = await all(() => sb.from("bouts").select("*").eq("status", "scheduled").lte("fight_date", catchUp ? realToday : upto && upto < today ? upto : today).order("fight_date").order("id"));
+      // managers' and title bouts first, so on a big card (390+ bouts, more than six passes hold) only bot-vs-bot bouts spill past midnight (Dec 6, 2026)
+      due.sort((x: any, y: any) => (x.fight_date < y.fight_date ? -1 : x.fight_date > y.fight_date ? 1 : 0) || ((x.bot_only && !x.belt) ? 1 : 0) - ((y.bot_only && !y.belt) ? 1 : 0) || x.id - y.id);
       for (const B of due) {
         if (ran >= MAX_FIGHTS || Date.now() - t0 > FIGHT_BUDGET_MS) { leftDue++; continue; }
 
