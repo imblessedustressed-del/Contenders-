@@ -453,7 +453,7 @@ var RunnerLib = (() => {
   var sb;
   var MAX_FIGHTS = 250;
   var ELITE_N = 50;
-  var ELITE_MIN = 10;
+  var ELITE_MIN = 50;
   var ELITE_PCT = 0.81;
   var FIGHT_BUDGET_MS = 1e5;
   var HUMAN_LEAD = 3 * 24 * 60;
