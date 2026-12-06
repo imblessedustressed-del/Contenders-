@@ -161,7 +161,7 @@ export function makeFighter(C: any, t: string, div: string, lim: number, prevLim
   taken.add(name);
   const tr: any = bk ? ({ "BK Grinder": ["agl", "cnd"], "BK Clincher": ["str", "cnd"], "BK Flasher": ["str", "chn"] } as any)[t] : TW[t].train;
   const short = (GYMS[gymKey] || { short: "" }).short;
-  return { ...best.F, name, nick: rnd(NICK), home, div, ...(bk ? { region: "bk" } : rk ? { region: "rk" } : {}), ...(t.startsWith("Pro ") ? { pro: true } : {}), bt: t, gene,
+  return { ...best.F, name, nick: rnd(NICK), home, div, ...(bk ? { region: "bk" } : rk ? { region: "rk" } : {}), ...(t.startsWith("Pro ") ? { pro: true } : {}), ...(Math.random() < 0.125 ? { lefty: 1 } : {}), bt: t, gene,
     plan: planFor(t, gene), planName: bk ? t : `${t} (${short})`, train: tr[0], train2: tr[1],
     rec: [0, 0, 0, 0], hist: [], rating: 0, status: 0, streak: 0, ip: 0, earn: 0, fans: 0, ppv: 0, locked: true };
 }

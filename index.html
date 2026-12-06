@@ -998,7 +998,7 @@ function condText(x,after){
 /* ================= SHARED DATA (Supabase: accounts, forums, messages) ================= */
 cleanSlate();
 const SB_URL='https://ojsphhzgzbxmnfcbitqb.supabase.co',SB_KEY='sb_publishable_SWO9WhiSkoVhflY5CmY08A_hlqCEJSi';
-const BUILD='1796566019';
+const BUILD='1796566258';
 /* A tab left open on an older build must not save over newer data: if the site has been updated, reload before anything else is saved. */
 let staleBuild=false;
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
@@ -1206,7 +1206,7 @@ const STARTERS=[
  {id:'Ring General',nm:'The Ring General',em:'🎖️',tag:'Point fighter',line:'Jabs from range and banks rounds.',isNew:1}];
 const starterOf=id=>STARTERS.find(x=>x.id===id||x.nm===id);
 /* a plain-English note for each line of a plan */
-const LAB_STY={inside:'fight inside',clinch:'tie him up',ring:'use the ring and move',counter:'counterpunch',outside:'box from range',ropes:'lay on the ropes',feint:'feint to open him up',allout:'go all out',southpaw:'switch to southpaw'};
+const LAB_STY={inside:'fight inside',clinch:'tie him up',ring:'use the ring and move',counter:'counterpunch',outside:'box from range',ropes:'lay on the ropes',feint:'feint to open him up',allout:'go all out',southpaw:'switch to southpaw',orthodox:'switch to orthodox'};
 function labNote(line,sec){const raw=line.replace(/#.*$/,'').trim();if(!raw)return line;
   let m=/^(\d+)\)\s*(.*)$/.exec(raw),from=m?+m[1]:(sec||0),rest=m?m[2]:raw,cond='',tac=rest;const c=/^if (.+) then (.+)$/.exec(rest);if(c){cond=c[1];tac=c[2]}
   const when=[];if(from>1)when.push(`from round ${from} on`);
@@ -1583,7 +1583,7 @@ function labRef(g,x,y,s,t,count,raise){g.save();g.translate(x,y);g.scale(s,s);
   else{g.beginPath();g.moveTo(-18,-176);g.lineTo(-30,-140);g.moveTo(18,-176);g.lineTo(32,count?-200+arm*70:-138);g.stroke()}
   g.restore()}
 /* the tactic each fighter is using this round, under his name plate (owner, Nov 18, 2026), from the public plan line in the report */
-const LAB_TAC={ring:'MOVING AROUND THE RING','counter-punching':'COUNTER-PUNCHING',clinching:'CLINCHING',inside:'FIGHTING INSIDE',feinting:'FEINTING',ropes:'ON THE ROPES',outside:'BOXING FROM THE OUTSIDE','all-out':'PUNCHING ALL OUT',southpaw:'SWITCHED TO SOUTHPAW'};
+const LAB_TAC={ring:'MOVING AROUND THE RING','counter-punching':'COUNTER-PUNCHING',clinching:'CLINCHING',inside:'FIGHTING INSIDE',feinting:'FEINTING',ropes:'ON THE ROPES',outside:'BOXING FROM THE OUTSIDE','all-out':'PUNCHING ALL OUT',southpaw:'SWITCHED TO SOUTHPAW',orthodox:'SWITCHED TO ORTHODOX'};
 function labTactic(cur,i){const R=cur&&cur.R,ln=R&&R.plans&&R.plans[i];if(!ln)return'';const t=labTxt(ln);
   const m=/\(([^)]+)\)/.exec(t);let st=m&&LAB_TAC[m[1].toLowerCase()];
   if(!st){const q=/\bis ([^.(]+?)(?: and |\.|$)/.exec(t);st=q?q[1].trim().toUpperCase():''}
@@ -3380,7 +3380,7 @@ function plansHTML(){
   <p class="small mute">The Fight Plan box is used by Edit, Copy, Rename and Delete. Creating a plan starts a new one.</p>
   <h2>Your plans</h2><table class="grid small"><tr><th>Plan</th><th>Record</th></tr>${names.map(n=>{const r=planRecord(n),tot=r[0]+r[1]+r[2];return`<tr><td><a data-go="pf:edit:${encN(n)}">${esc(n)}</a></td><td>${tot?`<b>${r[0]}-${r[1]}-${r[2]}</b> <span class="small mute">(${r[3]} KO${r[3]===1?'':'s'})</span>`:'<span class="mute">No fights yet</span>'}</td></tr>`}).join('')}</table><p class="small mute">Wins-losses-draws in league fights with each plan, for every fighter in your gym, active and retired. Practice fights don't count.</p>`;
 }
-const EASY_STYLES=[['none','None'],['inside','Inside'],['counter','Counter-punching'],['clinch','Clinching'],['feint','Feinting'],['ring','Ring'],['ropes','Ropes'],['outside','Outside'],['southpaw','Southpaw'],['allout','All out']];
+const EASY_STYLES=[['none','None'],['inside','Inside'],['counter','Counter-punching'],['clinch','Clinching'],['feint','Feinting'],['ring','Ring'],['ropes','Ropes'],['outside','Outside'],['southpaw','Southpaw'],['orthodox','Orthodox (lefties)'],['allout','All out']];
 const EASY_TGT=[['','Opportunistic'],['H','Head'],['B','Body'],['C','Cuts']];
 function easyRows(){if(!window._easy)window._easy=Array.from({length:12},()=>({agg:6,pow:6,def:8,tgt:'',style:'none',dirty:false}));return window._easy}
 function easyText(){
@@ -3497,6 +3497,7 @@ function cornerHTML(side){
   <div class="flex">
   <table class="grid" data-side="${side}">
     <tr><td>Region:</td><td colspan="3"><select data-f="region">${opt([['','Contenders (12 rounds, judges decide)'],['rk','Rookies (12 rounds, for learning, rating up to 18)'],['bk','Bare Knuckles (25 rounds, knockdowns decide)']],F.region||'')}</select> <a data-go="help:rookies" class="small">Rookies</a> | <a data-go="help:bk" class="small">Bare Knuckles</a></td></tr>
+    <tr><td>Stance:</td><td colspan="3"><select data-f="lefty">${opt([['','Orthodox (right-handed)'],['1','Southpaw (natural lefty)']],F.lefty?'1':'')}</select> <span class="small mute">Locked once he's created. A natural lefty has a small speed edge over orthodox men all fight long, but he's open to the right hand. See <a data-go="help:styles">Fighting Styles</a>.</span></td></tr>
     <tr><td>Name (Max 40 characters):</td><td colspan="3"><input data-f="name" maxlength="40" value="${esc(F.name)}" style="width:95%"></td></tr>
     <tr><td>Nickname:</td><td><input data-f="nick" maxlength="30" value="${esc(F.nick)}" style="width:90%"></td><td>Hometown:</td><td><input data-f="home" maxlength="40" value="${esc(F.home||'')}" style="width:90%"></td></tr>
     <tr><td>Strength:</td>${statCell('str')}<td>KO Punch Bonus:</td>${statCell('kp')}</tr>
@@ -3591,7 +3592,7 @@ function pubHTML(side){
   let titles=[];for(const d in state.champs)for(const b in state.champs[d])if(state.champs[d][b]===F.name)titles.push(b);
   const[rs,belt]=state.bout.split('|');
   return`<h1 class="pubname">${n}</h1>
-  <p>${n} stands ${ht(HT(F))} (${cm(HT(F))} centimeters) tall. He fights for the <a data-go="gym">${esc(myGym())}</a> gym${F.home?` out of ${esc(F.home)}`:''} and is ranked #${frankOf(side)} in the <a data-go="${frankGo(F)}">${esc(divOf(F))}weight</a> division (${REG_NAME(normReg(F.region))}).</p>
+  <p>${n} stands ${ht(HT(F))} (${cm(HT(F))} centimeters) tall${F.lefty?' and fights southpaw':''}. He fights for the <a data-go="gym">${esc(myGym())}</a> gym${F.home?` out of ${esc(F.home)}`:''} and is ranked #${frankOf(side)} in the <a data-go="${frankGo(F)}">${esc(divOf(F))}weight</a> division (${REG_NAME(normReg(F.region))}).</p>
   <p>${myBout(side)?`${n}'s next bout: ${boutLine(myBout(side))}`:`${n} has no bouts scheduled.`}</p>
   <p>${weightNote(n,divOf(F),natWeight(F),minWeight(F),F.rec[0]+F.rec[1]+F.rec[2])}</p>
   ${titleDeskHTML(side)}
@@ -3613,7 +3614,7 @@ const AI_RULES=`CONTENDERS FIGHT PLAN RULES (12 rounds unless noted)
 - Fatigue per round = AGG + POW/2; CND/2 of it is free, the rest comes off endurance (starts at 10 x CND). STR, SPD and AGL shrink as endurance falls. A spent fighter gets stunned and knocked out easily.
 - Target letter after AGG: H head (+20% stun, -20% endurance damage), B body (+20% endurance, -20% stun), C go after cuts. Targeted punches land about 20% less. No letter = opportunistic.
 - Dirty fighting: ! after POW (6/7!/7): +10% damage, risks warnings, point deductions, disqualification.
-- One style in parentheses at the end: (inside) +1 STR and half his STR edge, takes 10% more damage; (clinch) +AGL (more if stronger), his AGG drops, DEF over 10 risks a point for holding; (feint) +1 SPD and half his SPD edge, +1 fatigue; (counter) if his SPD+height beats the other man's he gains AGL and the other loses it, AGG x0.8, backfires otherwise; (ring) +1.75 AGL and half his AGL edge, a little extra fatigue; (ropes) cuts a less agile opponent's AGL, -1 own AGL; (outside) +0.5 SPD/AGL, height edge counts more, -15% POW; (allout) double damage dealt, nearly triple taken; (southpaw) +1.5 SPD that fades to nothing over 5 rounds of use, body shots (B) do 8% more, but he takes 10% more damage and cuts are 25% more likely for both; no edge against another southpaw.
+- One style in parentheses at the end: (inside) +1 STR and half his STR edge, takes 10% more damage; (clinch) +AGL (more if stronger), his AGG drops, DEF over 10 risks a point for holding; (feint) +1 SPD and half his SPD edge, +1 fatigue; (counter) if his SPD+height beats the other man's he gains AGL and the other loses it, AGG x0.8, backfires otherwise; (ring) +1.75 AGL and half his AGL edge, a little extra fatigue; (ropes) cuts a less agile opponent's AGL, -1 own AGL; (outside) +0.5 SPD/AGL, height edge counts more, -15% POW; (allout) double damage dealt, nearly triple taken; (southpaw) +1.5 SPD that fades to nothing over 5 rounds of use, body shots (B) do 8% more, but he takes 10% more damage and cuts are 25% more likely for both; no edge against another southpaw. (orthodox) is the same switch for a natural lefty. A natural lefty (picked at Create a Fighter) fights southpaw all fight: +1 SPD easing to +0.4, B shots +5%, takes 5% more damage, cuts +15%, and only a quarter of the speed edge against an (inside) fighter.
 - Heavyweight (Contenders only, not Bare Knuckles): inside +2.25 STR; clinch -0.5 AGL and AGG drops by 0.4 of the other man's AGG; counter AGG x0.94; ring +1.25 AGL; the shorter man +0.45 SPD per inch of height given away.
 - Lines: a plain tactic applies every round. "N) tactic" and the lines under it count from round N on. "if CONDITION then TACTIC". Every round the plan is read top to bottom and the LAST true line is used.
 - Condition words: round, score (his points minus the other man's, one judge's view), roundswon, roundslost, decision_won, decision_lost (7 rounds won/lost on every card), endurance, endurance_percent (100 = fresh), opponent or opp (2 strong over 2/3 endurance, 1 tired, 0 exhausted under 1/3; words strong/tired/exhausted also work), opptiring (opponent under half), mystuns/hisstuns (times stunned so far), myknockdowns/hisknockdowns, mycuts/hiscuts, warnings, true, false.
@@ -3664,7 +3665,7 @@ function planErr(){corners();for(const c of['red','blue']){const F=prFighter(c);
 function weightOf(div){const l=(DIVS.find(d=>d[0]===div)||[0,160])[1];return l>=1000?225:l}
 function reportHTML(f,b,upto){
   const S=f.S,W=weightOf(b.div);
-  const intro=S.map((x,i)=>{const Wx=x.F.fightW||W;return`<p>In this corner, standing ${ht(HT(x.F))} (${cm(HT(x.F))} centimeters) tall weighing in at ${Wx} pounds (${Math.round(Wx*.4536)} kilograms) with a record of ${b.recs[i][0]} wins, ${b.recs[i][2]} draws, and ${b.recs[i][1]} losses fighting for ${esc((b.gyms&&b.gyms[i])||b.gym)} out of ${esc(x.F.home||'parts unknown')} is <b>${esc(x.F.name)}</b>!!</p><div class="gap"></div>`}).join('');
+  const intro=S.map((x,i)=>{const Wx=x.F.fightW||W;return`<p>In this corner, standing ${ht(HT(x.F))} (${cm(HT(x.F))} centimeters) tall weighing in at ${Wx} pounds (${Math.round(Wx*.4536)} kilograms) with a record of ${b.recs[i][0]} wins, ${b.recs[i][2]} draws, and ${b.recs[i][1]} losses fighting for ${esc((b.gyms&&b.gyms[i])||b.gym)} out of ${esc(x.F.home||'parts unknown')} is ${x.F.lefty?'the southpaw ':''}<b>${esc(x.F.name)}</b>!!</p><div class="gap"></div>`}).join('');
   let h=`<h1 class="date">${esc(b.date)}</h1>${b.venue?`<p>${b.tv&&b.tv.tier==='ppv'?'Live on pay-per-view from':b.tv&&b.tv.tier==='undercard'?'On the pay-per-view undercard, live from':b.tv&&b.tv.tier==='tv'?'Live on TV from':'Live from'} <b>${esc(b.venue.name)}</b> in ${esc(b.venue.city)}${b.att?`. Attendance: ${crowdText(b.venue,b.att)}`:''}.${b.tv&&b.tv.buys?` Pay-per-view buys: <b>${b.tv.buys.toLocaleString('en-US')}</b> worldwide (${Object.entries(b.tv.regions||{}).filter(([,v])=>v).map(([r,v])=>`${esc(r)} ${v.toLocaleString('en-US')}`).join(', ')}).`:b.tv&&b.tv.viewers?` Viewers: <b>${b.tv.viewers.toLocaleString('en-US')}</b>.`:''}</p><div class="gap"></div>`:''}${intro}<p>This bout is scheduled for ${b.rounds} rounds${f.bk?' under <b>bare-knuckle rules</b>: no ringside doctor, and if it goes the distance the man who scored more knockdowns wins (then more stuns)':''}.${b.belt?` It is for the <b>${f.bk?'Bare Knuckles ':''}${esc(b.belt)} ${esc(b.div)}weight Championship of the World</b>.`:''}</p>`;
   const end=f.result,last=f.rounds.length;
   f.rounds.slice(0,upto).forEach((R,ri)=>{
@@ -4232,7 +4233,9 @@ const STYLE_GUIDE=()=>`<table class="grid small"><tr><th>Style</th><th>What it d
   <tr><td><tt>(ropes)</tt></td><td>Lays on the ropes and makes him miss: if he's the more agile man, the other man loses two thirds of the AGL edge (never below 8), so <b>he lands more</b>.</td><td>He loses 1 AGL himself. Does nothing if he isn't the more agile man.</td><td>The <b>more agile</b> man who wants to land, not just avoid (ring is for avoiding).</td><td><tt>6/6/8 (ropes)</tt></td></tr>
   <tr><td><tt>(outside)</tt></td><td>Boxes at range behind the jab: +0.5 SPD and +0.5 AGL, and his height edge counts half again as much (+0.75 SPD and AGL per inch instead of +0.5).</td><td>15% less power.</td><td>The <b>taller</b> man with reach, happy to win on jabs and volume.</td><td><tt>6/5/9 (outside)</tt></td></tr>
   <tr><td><tt>(allout)</tt></td><td>Throws everything: he does <b>double damage</b>.</td><td>He takes <b>nearly triple damage</b> (x2.75).</td><td>Anyone in desperation: far behind late, or the other man is badly hurt and has to go. Suicide against a fresh puncher.</td><td><tt>if score &lt; -4 and round &gt;= 10 then 9/8/3 (allout)</tt></td></tr>
-  <tr><td><tt>(southpaw)</tt></td><td>Switches stance: <b>+1.5 SPD</b> at first, and his body shots (B) do 8% more damage.</td><td>The edge fades as the other man adjusts: gone after 5 rounds of use. Open to the right hand: he takes 10% more damage. Head clashes: cuts 25% more likely for both. No edge against another southpaw.</td><td>A surprise for the early rounds, then switch back. Not a whole-fight style.</td><td><tt>if round &lt;= 3 then 6B/5/9 (southpaw)</tt></td></tr></table>
+  <tr><td><tt>(southpaw)</tt></td><td>Switches stance: <b>+1.5 SPD</b> at first, and his body shots (B) do 8% more damage.</td><td>The edge fades as the other man adjusts: gone after 5 rounds of use. Open to the right hand: he takes 10% more damage. Head clashes: cuts 25% more likely for both. No edge against another southpaw.</td><td>A surprise for the early rounds, then switch back. Not a whole-fight style. Does nothing for a natural lefty.</td><td><tt>if round &lt;= 3 then 6B/5/9 (southpaw)</tt></td></tr>
+  <tr><td><tt>(orthodox)</tt></td><td>A natural lefty's switch: same rules as (southpaw) the other way, +1.5 SPD that fades over 5 rounds of use, but only against another lefty.</td><td>He gives up his natural lefty edge while he's switched. Open to the right hand while switched; more cuts.</td><td>A lefty facing another lefty, early.</td><td><tt>if round &lt;= 3 then 6/5/9 (orthodox)</tt></td></tr>
+  <tr><td><b>Natural lefty</b><br><span class="small">(picked at Create a Fighter)</span></td><td>Fights southpaw all fight: against an orthodox man <b>+1 SPD</b> early, easing to +0.4 by the last round (it never runs out), body shots (B) do 5% more.</td><td>He takes 5% more damage (open to the right hand); cuts 15% more likely for both. Against a man fighting (inside) he keeps only a quarter of the speed edge: pressure takes away his angles. No edge against another lefty.</td><td>Outside boxers, counterpunchers, movers and clinchers.</td><td>Stance box on Create a Fighter</td></tr></table>
   <ul><li>Only one style per tactic line. A different line can use a different style, so a plan can switch styles by round or situation.</li>
   <li><b>The taller man</b> always gets +0.5 SPD and +0.5 AGL for every inch of height edge, style or not (+0.75 with <tt>(outside)</tt>).</li>
   <li>Most styles grow with the edge they use: check the tale of the tape (height, weight, record) before you pick one.</li>
@@ -4494,7 +4497,7 @@ if score &lt; 0 and round &gt;= 10 then 8/7/5</pre>`,
   <tr><td><b>Rating / Status</b></td><td>Current form / best form ever. Status gains earn ability points.</td></tr>
   <tr><td><b>Rest</b></td><td>Energy points left unused (20 minus AGG, POW and DEF); speeds recovery.</td></tr>
   <tr><td><b>Stun</b></td><td>A hurt fighter: stunning damage of 1.5 times his chin in a round.</td></tr>
-  <tr><td><b>Style</b></td><td>Inside, clinch, feint, counter, ring, ropes, outside, southpaw or allout.</td></tr>
+  <tr><td><b>Style</b></td><td>Inside, clinch, feint, counter, ring, ropes, outside, southpaw, orthodox (lefties only) or allout.</td></tr>
   <tr><td><b>Tactic</b></td><td>One line of energy points, target and style, like <tt>5B/7/8 (inside)</tt>.</td></tr>
   <tr><td><b>Target</b></td><td>H head, B body, C cuts; none means opportunistic.</td></tr>
   <tr><td><b>TKO</b></td><td>Technical knockout: the referee, doctor or corner stops the fight.</td></tr></table>`,
@@ -4718,7 +4721,7 @@ document.addEventListener('change',e=>{
   const tb=el.closest('[data-side]');if(!tb)return;const F=tb.dataset.side==='D'?state.draft:FTR(tb.dataset.side);if(!F)return;
   if(el.dataset.f==='plan'){F.plan=el.value;save();render();return}
   if(el.dataset.st){const k=el.dataset.st;F[k]=clamp(parseInt(el.value)||0,MINS[k],k==='hgt'?21:MAX);if(k==='kp')F.kp=Math.min(F.kp,Math.floor(F.str/3));if(k==='str')F.kp=Math.min(F.kp,Math.floor(F.str/3));save();render();return}
-  if(el.dataset.f){const f=el.dataset.f;F[f]=f==='cut'?+el.value:el.value;if(f==='div')F.divMw=minWeight(F);save();if(f==='cut'||f==='build'||f==='div'||f==='region'||f==='fp')render();return}
+  if(el.dataset.f){const f=el.dataset.f;F[f]=f==='cut'?+el.value:f==='lefty'?(el.value?1:0):el.value;if(f==='div')F.divMw=minWeight(F);save();if(f==='cut'||f==='build'||f==='div'||f==='region'||f==='fp')render();return}
   if(el.dataset.p){const p=F.plan[+el.dataset.p],k=el.dataset.k;p[k]=(k==='style'||k==='tgt')?el.value:+el.value;save();if(k!=='style'&&k!=='tgt')render()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&e.target&&e.target.id==='dmBody'){const b=$('#sendDm');if(b)b.click()}});

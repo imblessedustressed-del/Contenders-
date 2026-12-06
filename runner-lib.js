@@ -44,7 +44,7 @@ var RunnerLib = (() => {
       delete R.mgr;
       delete R.dmg;
     });
-    f.S = f.S.map((x) => ({ n: x.n, F: { name: x.F.name, nick: x.F.nick, home: x.F.home, hgt: x.F.hgt, fightW: x.F.fightW } }));
+    f.S = f.S.map((x) => ({ n: x.n, F: { name: x.F.name, nick: x.F.nick, home: x.F.home, hgt: x.F.hgt, fightW: x.F.fightW, ...x.F.lefty ? { lefty: 1 } : {} } }));
     const after = [structuredClone(FA), structuredClone(FB)];
     [0, 1].forEach((i) => {
       const op = i ? FA : FB, opGym = i ? red.gym : blue.gym;
@@ -327,6 +327,7 @@ var RunnerLib = (() => {
       div,
       ...bk ? { region: "bk" } : rk ? { region: "rk" } : {},
       ...t.startsWith("Pro ") ? { pro: true } : {},
+      ...Math.random() < 0.125 ? { lefty: 1 } : {},
       bt: t,
       gene,
       plan: planFor(t, gene),
