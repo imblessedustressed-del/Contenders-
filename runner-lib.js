@@ -453,7 +453,8 @@ var RunnerLib = (() => {
   var sb;
   var MAX_FIGHTS = 250;
   var ELITE_N = 50;
-  var ELITE_PCT = 0.8;
+  var ELITE_MIN = 10;
+  var ELITE_PCT = 0.81;
   var FIGHT_BUDGET_MS = 1e5;
   var HUMAN_LEAD = 3 * 24 * 60;
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -619,7 +620,7 @@ var RunnerLib = (() => {
             if (t.length < ELITE_N) t.push(w === side ? 1 : 0);
           }
         }
-        for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_N && t.reduce((a, b) => a + b, 0) / t.length >= ELITE_PCT) elite.add(u);
+        for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_MIN && t.reduce((a, b) => a + b, 0) / t.length > ELITE_PCT) elite.add(u);
       }
       const proLevel = (u, F) => (F.rating || 0) >= PRO_RATING || elite.has(u) && !P[u]?.is_bot && !F.region;
       if (!bookOnly && !quick) {

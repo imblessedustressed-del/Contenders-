@@ -18,7 +18,7 @@ import { challengeRelease, Release, resultRelease } from "./press.ts";
 
 let sb: any; // set by handle()
 const MAX_FIGHTS = 250;
-const ELITE_N = 50, ELITE_PCT = 0.8; // "Mike Tyson's PunchOut rule" (owner, Dec 5, 2026): a manager's gym winning 80%+ of its last 50 decided fights meets the pros // per pass; the next pass picks up the rest
+const ELITE_N = 50, ELITE_MIN = 10, ELITE_PCT = 0.81; // owner, Dec 6, 2026: any human gym over 81% (from 10 decided fights) meets the pros until it drops back; // "Mike Tyson's PunchOut rule" (owner, Dec 5, 2026): a manager's gym winning 80%+ of its last 50 decided fights meets the pros // per pass; the next pass picks up the rest
 // Supabase stops an edge function at about 150 s wall clock (free plan); a pass that was cut off never wrote its league_runs row
 // (Dec 2, 2026: two passes on the 187-bout card). So a pass stops starting new fights after FIGHT_BUDGET_MS, logs, and the next pass
 // (15 minutes later) carries on; booking still waits until every due fight is done (leftDue === 0).
@@ -172,7 +172,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           const t = (tally[u] ||= []); if (t.length < ELITE_N) t.push(w === side ? 1 : 0);
         }
       }
-      for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_N && t.reduce((a, b) => a + b, 0) / t.length >= ELITE_PCT) elite.add(u);
+      for (const [u, t] of Object.entries(tally)) if (t.length >= ELITE_MIN && t.reduce((a, b) => a + b, 0) / t.length > ELITE_PCT) elite.add(u);
     }
     const proLevel = (u: string, F: any) => (F.rating || 0) >= PRO_RATING || (elite.has(u) && !P[u]?.is_bot && !F.region);
 
