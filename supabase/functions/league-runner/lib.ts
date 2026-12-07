@@ -265,7 +265,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       const PUB: Record<string, any> = Object.fromEntries(pubs.map((r) => [r.user_id, r.data || {}]));
       const taken = new Set<string>(); Object.values(S).forEach((d: any) => (d.roster || []).forEach((k: string) => d[k]?.name && taken.add(nm(d[k]))));
       const allBots: any[] = []; Object.entries(S).forEach(([u, d]: any) => { if (P[u]?.is_bot) (d.roster || []).forEach((k: string) => d[k] && allBots.push({ u, k, F: d[k] })); });
-      const mgmt: Release[] = []; let signed = 0, retiredN = 0;
+      const mgmt: Release[] = []; let signed = 0, retiredN = 0, converted = 0;
       for (const [u, d] of Object.entries(S) as any) {
         const key = gk(u); if (!midnight || !P[u]?.is_bot || !PUB[u]) continue;
         let changed = false; const card = PUB[u];
@@ -311,6 +311,18 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
             card.retired = [{ id: "r0", name: F.name, div, region: F.region || null, rec: F.rec, rating: F.rating || 0, status: F.status || 0, earn: F.earn || 0, fans: F.fans || 0, ppv: F.ppv || 0, hgt: F.hgt, home: F.home || "", titles: [], active: false, hist: [] }, ...(card.retired || [])].map((x: any, i: number) => ({ ...x, id: "r" + i }));
             changed = true; retiredN++;
           }
+          // pro gyms convert their regular Contenders fighters to pros (owner, Dec 7, 2026: "we have to make it harder"; all 270 pros were
+          // status 0-1, so climbing managers found no status-fair pro). Same total points, record, rating, status and history; pro build and plan.
+          if (proGym && reg === "") for (const k of every()) {
+            const F = d[k]; if (F.pro) continue; const t0 = typeOf(F); if (!t0 || !REG_TYPES.includes(t0)) continue;
+            const tot = ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, x) => t + (+F[x] || 0), 0);
+            const NF = makeFighter(C, "Pro " + t0, div, lim, prev, key, taken, F.home || "", { ...(F.gene || {}) }, false, tot);
+            if (!NF) continue;
+            for (const x of ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut", "build"]) F[x] = NF[x];
+            Object.assign(F, { bt: NF.bt, gene: NF.gene, plan: NF.plan, train: NF.train, pro: true }); delete F.train2; delete F.train3;
+            const ce = (card.fighters || []).find((f: any) => f.id === k); if (ce) Object.assign(ce, { hgt: F.hgt, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+            changed = true; converted++;
+          }
           const types = reg === "bk" ? BK_TYPES : proGym ? PRO_TYPES : REG_TYPES;
           let guard = 0;
           while (mine().length < (reg === "rk" ? RK_PER_DIV : PER_DIV) && guard++ < 10) {
@@ -340,7 +352,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           if (a.error || b.error) log.push(`roster ${P[u].gym}: ${(a.error || b.error)!.message}`);
         }
       }
-      if (signed || retiredN) log.push(`bots: ${retiredN} retired, ${signed} signed`);
+      if (signed || retiredN || converted) log.push(`bots: ${retiredN} retired, ${signed} signed, ${converted} made pros`);
       const recent = await recentFights(today);
       const free = (bot: boolean) => {
         const out: any[] = [];
