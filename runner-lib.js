@@ -763,7 +763,7 @@ var RunnerLib = (() => {
           if (P[u]?.is_bot) (d.roster || []).forEach((k) => d[k] && allBots.push({ u, k, F: d[k] }));
         });
         const mgmt = [];
-        let signed = 0, retiredN = 0;
+        let signed = 0, retiredN = 0, converted = 0;
         for (const [u, d] of Object.entries(S)) {
           const key2 = gk(u);
           if (!midnight || !P[u]?.is_bot || !PUB[u]) continue;
@@ -838,6 +838,23 @@ var RunnerLib = (() => {
               changed = true;
               retiredN++;
             }
+            if (proGym && reg === "") for (const k of every()) {
+              const F = d[k];
+              if (F.pro) continue;
+              const t02 = typeOf(F);
+              if (!t02 || !REG_TYPES.includes(t02)) continue;
+              const tot = ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, x) => t + (+F[x] || 0), 0);
+              const NF = makeFighter(C, "Pro " + t02, div, lim, prev, key2, taken, F.home || "", { ...F.gene || {} }, false, tot);
+              if (!NF) continue;
+              for (const x of ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut", "build"]) F[x] = NF[x];
+              Object.assign(F, { bt: NF.bt, gene: NF.gene, plan: NF.plan, train: NF.train, pro: true });
+              delete F.train2;
+              delete F.train3;
+              const ce = (card.fighters || []).find((f) => f.id === k);
+              if (ce) Object.assign(ce, { hgt: F.hgt, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+              changed = true;
+              converted++;
+            }
             const types = reg === "bk" ? BK_TYPES : proGym ? PRO_TYPES : REG_TYPES;
             let guard = 0;
             while (mine().length < (reg === "rk" ? RK_PER_DIV : PER_DIV) && guard++ < 10) {
@@ -894,7 +911,7 @@ var RunnerLib = (() => {
             if (a.error || b.error) log.push(`roster ${P[u].gym}: ${(a.error || b.error).message}`);
           }
         }
-        if (signed || retiredN) log.push(`bots: ${retiredN} retired, ${signed} signed`);
+        if (signed || retiredN || converted) log.push(`bots: ${retiredN} retired, ${signed} signed, ${converted} made pros`);
         const recent = await recentFights(today);
         const free = (bot) => {
           const out = [];
