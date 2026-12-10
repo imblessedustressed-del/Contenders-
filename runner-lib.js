@@ -1313,7 +1313,11 @@ var RunnerLib = (() => {
             return !!x && x.date >= date && !before(b);
           };
           const open2 = (b) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
-          let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
+          let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b));
+          {
+            const near = cands.filter((b) => Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
+            if (near.length) cands = near;
+          }
           if (h.reg === "" && proLevel(h.u, h.F)) {
             const pros = cands.filter((b) => b.F.pro);
             if (pros.length) cands = pros;

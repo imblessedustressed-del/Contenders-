@@ -611,7 +611,9 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         const before = (b: any) => busy.has(pk(b.u, b.k)) && (lastDate.get(pk(b.u, b.k)) || "9999") <= addDays(date, -3);
         const bumpable = (b: any) => { const x = bump.get(pk(b.u, b.k)); return !!x && x.date >= date && !before(b); };
         const open2 = (b: any) => !busy.has(pk(b.u, b.k)) || before(b) || bumpable(b);
-        let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b) && Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1);
+        // fairness is ability points only (owner, Dec 10, 2026: "rating doesn't matter as long as the ability point is there"); within 1 status is still preferred
+        let cands = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && fair(h, b));
+        { const near = cands.filter((b) => Math.abs((b.F.status || 0) - (h.F.status || 0)) <= 1); if (near.length) cands = near; }
         if (h.reg === "" && proLevel(h.u, h.F)) {
           const pros = cands.filter((b) => b.F.pro);
           if (pros.length) cands = pros; // no status-fair pro free: an experienced regular opponent at his level instead; never a brand-new 0/0 signing (owner, Nov 29, 2026)
