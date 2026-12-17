@@ -413,6 +413,21 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         log.push(`${P[u].gym} signed ${NF.name} (${t}, ${total} pts) to face ${nm(h.F)}`);
         return x;
       };
+      // Elite gyms meet the Technicians (owner, Dec 17, 2026: "make it way harder for me... I'm still way above 90%"): the bot booked
+      // against an elite gym's Contenders fighter is rebuilt as a Pro Technician first (same total points, name, record, rating, status,
+      // history; new build and plan), like the pro gyms' conversions. Saved right away.
+      const makeTech = async (b: any) => {
+        const F = b.F, di = C.DIVS.findIndex((x: any) => x[0] === F.div); if (di < 0 || F.bt === "Pro Technician" || F.region) return;
+        const tot = ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, x) => t + (+F[x] || 0), 0);
+        const NF = makeFighter(C, "Pro Technician", F.div, C.DIVS[di][1], di ? C.DIVS[di - 1][1] : 0, gk(b.u), new Set([F.name]), F.home || "", { a: 0, d: 0 }, false, tot);
+        if (!NF) return;
+        for (const x of ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut", "build"]) F[x] = NF[x];
+        Object.assign(F, { bt: NF.bt, gene: NF.gene, plan: NF.plan, train: NF.train, pro: true }); delete F.train2; delete F.train3;
+        const card = PUB[b.u], ce = card && (card.fighters || []).find((f: any) => f.id === b.k); if (ce) Object.assign(ce, { hgt: F.hgt, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+        const a1 = await sb.from("gym_state").update({ data: S[b.u] }).eq("user_id", b.u), b1 = card ? await sb.from("gym_public").update({ data: card }).eq("user_id", b.u) : { error: null };
+        if (a1.error || b1.error) log.push(`technician ${P[b.u].gym}: ${(a1.error || b1.error)!.message}`); else techN++;
+      };
+      let techN = 0;
       // Fair matchmaking (owner, Nov 12, 2026): never more than 1 ability point apart in total (STR+KP+SPD+AGL+CHN+CND+HGT+CUT);
       // then the same status, closest rating (18/18 meets 18/18, then 17/18, 16/18...), then status 1 apart, and so on.
       // Nobody fit? He waits for the next night's booking instead of getting an unfair fight.
@@ -629,8 +644,10 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
           cancelIds.push(bm.id); bump.delete(pk(opp.u, opp.k)); bump.delete(bm.partner); busy.delete(bm.partner);
           log.push(`bout ${bm.id} (bot vs bot) cancelled to make room for ${nm(h.F)}`);
         }
+        if (h.reg === "" && elite.has(h.u)) await makeTech(opp);
         book(h, opp, date, false); lastDate.set(pk(opp.u, opp.k), date); lastDate.set(pk(h.u, h.k), date);
       }
+      if (techN) log.push(`${techN} made Pro Technicians for elite gyms`);
       // then the other gyms against each other (owner, Nov 13: "treat the bot gyms like humans, they get fights every week"):
       // same booking rules as managers (24-hour wait, soonest night at least 3 days away), same division and region, different gyms
       const byDiv: Record<string, any[]> = {};const left: any[] = [];

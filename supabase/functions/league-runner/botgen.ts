@@ -13,6 +13,11 @@ Object.assign(TW, {"Pro Slugger": {"w": [0.28, 0.0, 0.19, 0.19, 0.14, 0.2], "dh"
   "Pro Dancer": {"w": [0.25, 0.0, 0.2, 0.21, 0.14, 0.2], "dh": 1, "train": ["agl", "str"]},
   "Pro Counterpuncher": {"w": [0.26, 0.0, 0.21, 0.19, 0.14, 0.2], "dh": -1, "train": ["spd", "str"]},
   "Pro Clincher": {"w": [0.21, 0.0, 0.19, 0.19, 0.15, 0.26], "dh": 0, "train": ["str", "cnd"]}});
+// Pro Technician (owner, Dec 17, 2026: "make it way harder for me, I'm still way above 90%"): the elite gyms' answer, a mover with
+// quick feet and a sharp jab (AGL/SPD/CND build, little chin), outside early then on the move. Only meets gyms over ELITE_PCT.
+// Harness (/tmp/hd: the owner's 26 main Contenders builds with his ring/outside/clinch plans vs this type at his AP): owner 85% vs
+// the old pros -> about 45%.
+TW["Pro Technician"] = { w: [0.26, 0.0, 0.19, 0.20, 0.14, 0.21], dh: 0, train: ["agl", "str"] };
 export const PRO_TYPES = ["Pro Slugger", "Pro KO Puncher", "Pro Dancer", "Pro Counterpuncher", "Pro Clincher"];
 export const REG_TYPES = ["Slugger", "KO Puncher", "Dancer", "Counterpuncher", "Clincher"];
 export const BK_TYPES = ["BK Grinder", "BK Clincher", "BK Flasher"];
@@ -39,6 +44,7 @@ const T: Record<string, { head: string; lines: L[] }> = {
   "Pro Dancer": { head: "# Dancer: move, pick him apart, then step on the gas", lines: [[null, 6, "", 5, 9, "ring"], ["round >= 4", 7, "", 6, 7, "ring"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
   "Pro Counterpuncher": { head: "# Counterpuncher: crowd him, then make him pay", lines: [[null, 6, "", 6, 8, "inside"], ["opponent <= tired", 7, "", 7, 6, "counter"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
   "Pro Clincher": { head: "# Clincher: lean, tie him up, drown him late", lines: [[null, 5, "B", 5, 10, "clinch"], ["opponent <= tired", 7, "", 6, 7, "inside"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
+  "Pro Technician": { head: "# Technician: jab and move, take the middle rounds, finish a tired man", lines: [[null, 5, "", 4, 11, "outside"], ["round >= 2", 5, "", 6, 9, "ring"], ["opponent <= tired", 6, "", 7, 7, "ring"], ["hisstuns > 0 or opponent = exhausted", 6, "", 9, 5, ""], ["score < 0 and round >= 9", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 5, 9, "", true], ["mystuns > hisstuns", 4, "", 5, 11, "", true]] },
   "BK Grinder": { head: "# BK Grinder: win the endurance war, then open up", lines: [[null, 3, "B", 9, 8, "ropes"], ["round >= 6 and opponent <= tired", 3, "B", 10, 7, "ropes"], ["round >= 12 and opponent <= tired", 4, "B", 10, 6, "ropes"], ["round >= 18 and opponent = exhausted", 4, "", 11, 5, "ropes"], ["round = 25", 4, "H", 11, 5, "ropes"], ["endurance_percent < 35", 2, "", 4, 14, "clinch", true]] },
   "BK Clincher": { head: "# BK Clincher: lean on him for 25 rounds", lines: [[null, 4, "B", 8, 8, "clinch"], ["opponent <= tired", 4, "B", 9, 7, "clinch"], ["opponent = exhausted", 4, "B", 10, 6, "clinch"], ["round >= 20 and opponent = exhausted", 5, "B", 10, 5, "clinch"], ["round = 25", 5, "H", 10, 5, "clinch"], ["endurance_percent < 30", 2, "", 3, 15, "clinch", true]] },
   "BK Flasher": { head: "# BK Flasher: one big shot can end a long night", lines: [[null, 3, "", 8, 9, ""], ["round <= 2", 4, "H", 9, 7, ""], ["hisstuns > 0", 6, "H", 10, 4, ""], ["round >= 20 and opponent <= tired", 4, "H", 10, 6, ""], ["endurance_percent < 40", 2, "", 4, 14, "clinch", true]] },
@@ -86,7 +92,7 @@ export function defaultGene(F: any, gymKey: string): Gene {
 // endurance than the other man = save more gas early; lost a decision with 20+ points more = start faster.
 // en/oe = his and his opponent's endurance left at the end (0-1). Rookie bots don't learn pace.
 export function learn(F: any, gymKey: string, won: boolean | null, stopped: boolean, en?: number, oe?: number) {
-  const t = typeOf(F); if (!t || won === true) return;
+  const t = typeOf(F); if (!t || won === true || t === "Pro Technician") return; // the Technician's plan is already tuned; learning only softened it
   const g = { ...defaultGene(F, gymKey) };
   if (won === null) g.a += 1;
   else if (stopped) { g.d += 1; g.a -= 1; }
@@ -102,9 +108,10 @@ export function learn(F: any, gymKey: string, won: boolean | null, stopped: bool
 // scouting (public record only): a puncher across the ring means more defense tonight
 export function scoutedPlan(F: any, gymKey: string, opp: any): string | null {
   const t = typeOf(F); if (!t) return null;
+  if (t === "Pro Technician") return planFor(t, { a: 0, d: 0 });
   const r = opp.rec || [0, 0, 0, 0], fights = r[0] + r[1] + r[2];
   const koRate = fights ? r[3] / fights : 0;
-  const scout = fights >= 2 && koRate >= 0.5 ? 2 : fights >= 2 && koRate >= 0.3 ? 1 : 0;
+  const scout = t === "Pro Technician" ? 0 : fights >= 2 && koRate >= 0.5 ? 2 : fights >= 2 && koRate >= 0.3 ? 1 : 0; // extra guard made the Technician easier
   const pro = !isRkKey(gymKey) && F.region !== "rk" && (opp.rating || 0) >= PRO_RATING;
   return planFor(t, defaultGene(F, gymKey), scout, pro);
 }
@@ -140,7 +147,7 @@ function bkStats(t: string, pool: number) {
   return { str: s, kp, spd: sp, agl: a, chn, cnd };
 }
 export function makeFighter(C: any, t: string, div: string, lim: number, prevLim: number, gymKey: string, taken: Set<string>, home: string, gene: Gene, rk = false, total = 70) {
-  if (t.startsWith("Pro ") && (gene.p || 0) < 1) gene = { ...gene, p: 1 }; // tougher pros (owner, Dec 6, 2026): a faster start
+  if (t.startsWith("Pro ") && t !== "Pro Technician" && (gene.p || 0) < 1) gene = { ...gene, p: 1 }; // tougher pros (owner, Dec 6, 2026): a faster start
   const bk = t.startsWith("BK "), builds = ["very heavy", "heavy", "normal", "light", "very light"];
   let best: any = null;
   const heavy = div === "Heavy", target = bk ? 204 : 210 + Math.floor(Math.random() * 66); // heavyweights: a spread of sizes up to the 280 limit

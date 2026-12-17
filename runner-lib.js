@@ -126,6 +126,7 @@ var RunnerLib = (() => {
     "Pro Counterpuncher": { "w": [0.26, 0, 0.21, 0.19, 0.14, 0.2], "dh": -1, "train": ["spd", "str"] },
     "Pro Clincher": { "w": [0.21, 0, 0.19, 0.19, 0.15, 0.26], "dh": 0, "train": ["str", "cnd"] }
   });
+  TW["Pro Technician"] = { w: [0.26, 0, 0.19, 0.2, 0.14, 0.21], dh: 0, train: ["agl", "str"] };
   var PRO_TYPES = ["Pro Slugger", "Pro KO Puncher", "Pro Dancer", "Pro Counterpuncher", "Pro Clincher"];
   var REG_TYPES = ["Slugger", "KO Puncher", "Dancer", "Counterpuncher", "Clincher"];
   var BK_TYPES = ["BK Grinder", "BK Clincher", "BK Flasher"];
@@ -147,6 +148,7 @@ var RunnerLib = (() => {
     "Pro Dancer": { head: "# Dancer: move, pick him apart, then step on the gas", lines: [[null, 6, "", 5, 9, "ring"], ["round >= 4", 7, "", 6, 7, "ring"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
     "Pro Counterpuncher": { head: "# Counterpuncher: crowd him, then make him pay", lines: [[null, 6, "", 6, 8, "inside"], ["opponent <= tired", 7, "", 7, 6, "counter"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
     "Pro Clincher": { head: "# Clincher: lean, tie him up, drown him late", lines: [[null, 5, "B", 5, 10, "clinch"], ["opponent <= tired", 7, "", 6, 7, "inside"], ["hisstuns > 0 or opponent = exhausted", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 4, 12, "clinch", true], ["mystuns > hisstuns", 3, "", 4, 13, "clinch", true]] },
+    "Pro Technician": { head: "# Technician: jab and move, take the middle rounds, finish a tired man", lines: [[null, 5, "", 4, 11, "outside"], ["round >= 2", 5, "", 6, 9, "ring"], ["opponent <= tired", 6, "", 7, 7, "ring"], ["hisstuns > 0 or opponent = exhausted", 6, "", 9, 5, ""], ["score < 0 and round >= 9", 7, "", 8, 5, ""], ["endurance_percent < 40", 4, "", 5, 9, "", true], ["mystuns > hisstuns", 4, "", 5, 11, "", true]] },
     "BK Grinder": { head: "# BK Grinder: win the endurance war, then open up", lines: [[null, 3, "B", 9, 8, "ropes"], ["round >= 6 and opponent <= tired", 3, "B", 10, 7, "ropes"], ["round >= 12 and opponent <= tired", 4, "B", 10, 6, "ropes"], ["round >= 18 and opponent = exhausted", 4, "", 11, 5, "ropes"], ["round = 25", 4, "H", 11, 5, "ropes"], ["endurance_percent < 35", 2, "", 4, 14, "clinch", true]] },
     "BK Clincher": { head: "# BK Clincher: lean on him for 25 rounds", lines: [[null, 4, "B", 8, 8, "clinch"], ["opponent <= tired", 4, "B", 9, 7, "clinch"], ["opponent = exhausted", 4, "B", 10, 6, "clinch"], ["round >= 20 and opponent = exhausted", 5, "B", 10, 5, "clinch"], ["round = 25", 5, "H", 10, 5, "clinch"], ["endurance_percent < 30", 2, "", 3, 15, "clinch", true]] },
     "BK Flasher": { head: "# BK Flasher: one big shot can end a long night", lines: [[null, 3, "", 8, 9, ""], ["round <= 2", 4, "H", 9, 7, ""], ["hisstuns > 0", 6, "H", 10, 4, ""], ["round >= 20 and opponent <= tired", 4, "H", 10, 6, ""], ["endurance_percent < 40", 2, "", 4, 14, "clinch", true]] }
@@ -202,7 +204,7 @@ var RunnerLib = (() => {
   }
   function learn(F, gymKey, won, stopped, en, oe) {
     const t = typeOf(F);
-    if (!t || won === true) return;
+    if (!t || won === true || t === "Pro Technician") return;
     const g = { ...defaultGene(F, gymKey) };
     if (won === null) g.a += 1;
     else if (stopped) {
@@ -232,9 +234,10 @@ var RunnerLib = (() => {
   function scoutedPlan(F, gymKey, opp) {
     const t = typeOf(F);
     if (!t) return null;
+    if (t === "Pro Technician") return planFor(t, { a: 0, d: 0 });
     const r = opp.rec || [0, 0, 0, 0], fights = r[0] + r[1] + r[2];
     const koRate = fights ? r[3] / fights : 0;
-    const scout = fights >= 2 && koRate >= 0.5 ? 2 : fights >= 2 && koRate >= 0.3 ? 1 : 0;
+    const scout = t === "Pro Technician" ? 0 : fights >= 2 && koRate >= 0.5 ? 2 : fights >= 2 && koRate >= 0.3 ? 1 : 0;
     const pro = !isRkKey(gymKey) && F.region !== "rk" && (opp.rating || 0) >= PRO_RATING;
     return planFor(t, defaultGene(F, gymKey), scout, pro);
   }
@@ -294,7 +297,7 @@ var RunnerLib = (() => {
     return { str: s, kp, spd: sp, agl: a, chn, cnd };
   }
   function makeFighter(C, t, div, lim, prevLim, gymKey, taken, home, gene, rk = false, total = 70) {
-    if (t.startsWith("Pro ") && (gene.p || 0) < 1) gene = { ...gene, p: 1 };
+    if (t.startsWith("Pro ") && t !== "Pro Technician" && (gene.p || 0) < 1) gene = { ...gene, p: 1 };
     const bk = t.startsWith("BK "), builds = ["very heavy", "heavy", "normal", "light", "very light"];
     let best = null;
     const heavy = div === "Heavy", target = bk ? 204 : 210 + Math.floor(Math.random() * 66);
@@ -1036,6 +1039,23 @@ var RunnerLib = (() => {
           log.push(`${P[u].gym} signed ${NF.name} (${t}, ${total} pts) to face ${nm(h.F)}`);
           return x;
         };
+        const makeTech = async (b) => {
+          const F = b.F, di = C.DIVS.findIndex((x) => x[0] === F.div);
+          if (di < 0 || F.bt === "Pro Technician" || F.region) return;
+          const tot = ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, x) => t + (+F[x] || 0), 0);
+          const NF = makeFighter(C, "Pro Technician", F.div, C.DIVS[di][1], di ? C.DIVS[di - 1][1] : 0, gk(b.u), /* @__PURE__ */ new Set([F.name]), F.home || "", { a: 0, d: 0 }, false, tot);
+          if (!NF) return;
+          for (const x of ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut", "build"]) F[x] = NF[x];
+          Object.assign(F, { bt: NF.bt, gene: NF.gene, plan: NF.plan, train: NF.train, pro: true });
+          delete F.train2;
+          delete F.train3;
+          const card = PUB[b.u], ce = card && (card.fighters || []).find((f) => f.id === b.k);
+          if (ce) Object.assign(ce, { hgt: F.hgt, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+          const a1 = await sb.from("gym_state").update({ data: S[b.u] }).eq("user_id", b.u), b1 = card ? await sb.from("gym_public").update({ data: card }).eq("user_id", b.u) : { error: null };
+          if (a1.error || b1.error) log.push(`technician ${P[b.u].gym}: ${(a1.error || b1.error).message}`);
+          else techN++;
+        };
+        let techN = 0;
         const AP = (F) => ["str", "kp", "spd", "agl", "chn", "cnd", "hgt", "cut"].reduce((t, k) => t + (+F[k] || 0), 0);
         const fair = (a, b) => Math.abs(AP(a.F) - AP(b.F)) <= 1;
         const gap = (a, b) => Math.abs((a.F.status || 0) - (b.F.status || 0)) * 100 + Math.abs((a.F.rating || 0) - (b.F.rating || 0));
@@ -1341,10 +1361,12 @@ var RunnerLib = (() => {
             busy.delete(bm.partner);
             log.push(`bout ${bm.id} (bot vs bot) cancelled to make room for ${nm(h.F)}`);
           }
+          if (h.reg === "" && elite.has(h.u)) await makeTech(opp);
           book(h, opp, date, false);
           lastDate.set(pk(opp.u, opp.k), date);
           lastDate.set(pk(h.u, h.k), date);
         }
+        if (techN) log.push(`${techN} made Pro Technicians for elite gyms`);
         const byDiv = {};
         const left = [];
         if (midnight) free(true).filter((b) => !busy.has(pk(b.u, b.k))).forEach((b) => (byDiv[b.F.div + "|" + b.reg] ||= []).push(b));
