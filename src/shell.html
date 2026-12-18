@@ -634,7 +634,7 @@ async function pushGym(){if(!SB||!ME)return;if(staleBuild){checkBuild();return}c
 const gymOf=id=>!id?'A retired gym':(managers[id]&&managers[id].gym)||'A manager';
 const myGym=()=>(ME&&managers[ME]&&managers[ME].gym)||state.gymName||'Your Gym';
 function updateMsgLink(){const n=ims.filter(m=>m.to===ME&&!m.read).length;const l=$('#msgLink');if(!l)return;l.classList.toggle('lit',n>0);l.innerHTML=n?`Messages <span class="badge">${n}</span>`:'Messages';document.title=(n?`(${n}) `:'')+'Contenders - The Contenders Boxing League'}
-function updateTop(){const el=$('#who');if(!el)return;el.innerHTML=ME?`Logged in as <b>${esc(myGym())}</b>${mySanctions.length?` <span class="cr">(${sanctionOf('gag').kind==='ban'?'banned':'gagged'})</span>`:''} | <a data-go="logout">Logout</a>`:`<a data-go="login">Login</a> | <a data-go="register">Sign Up (Free!)</a>`}
+function updateTop(){const el=$('#who');if(!el)return;el.innerHTML=ME?`Logged in as <b>${esc(myGym())}</b>${mySanctions.length?` <span class="cr">(${sanctionOf('gag').kind==='ban'?'banned':'gagged'})</span>`:''} | <a data-go="logout">Logout</a> | <a href="https://ko-fi.com/theprogramcfb" target="_blank" rel="noopener"><b>☕ Support</b></a>`:`<a data-go="login">Login</a> | <a data-go="register">Sign Up (Free!)</a> | <a href="https://ko-fi.com/theprogramcfb" target="_blank" rel="noopener"><b>☕ Support</b></a>`}
 function needDB(){
   if(dbState==='loading')return`<p class="mute">Connecting to the Contenders server...</p>`;
   if(dbState==='slow'||dbState==='off')return`<p class="cr">The Contenders server can't be reached right now. Check back in a moment.</p>`;
