@@ -112,6 +112,7 @@ pre.plan{font:14px 'Courier New',monospace;background:#fbf7ef;border:1px inset #
 .heroCta .btnGhost{color:#fff;border:1px solid rgba(255,255,255,.4)}
 .heroApp{position:relative;margin:16px 0 0}.heroApp a,.heroApp a:hover{display:inline-block;padding:9px 16px;border-radius:12px;background:rgba(255,255,255,.1);border:1px dashed rgba(255,255,255,.35);color:#fff!important;font:500 14px system-ui,sans-serif;text-decoration:none!important;cursor:pointer}
 .heroApp a:hover{background:rgba(255,255,255,.16)}
+.heroApp a.heroKofi{margin-left:10px;border:1px solid rgba(232,190,110,.7);background:rgba(232,190,110,.14)}.heroApp a.heroKofi:hover{background:rgba(232,190,110,.26)}@media(max-width:640px){.heroApp a.heroKofi{margin:10px 0 0}}
 .heroAppTip{position:relative;max-width:460px;margin:10px auto 0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.35);color:#e9eef5;font:14px/1.4 system-ui,sans-serif}
 .heroAppTip[hidden]{display:none}
 .prTop p{margin:4px 0}.prForm{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;margin:12px 0}.prForm input{flex:1;min-width:200px;max-width:520px}
@@ -1923,7 +1924,7 @@ function homeHTML(){
     <p class="heroTag">Build your fighter. Take him to the top. Outthink managers from everywhere.</p>
     <p class="heroPills"><span>&#129354; Fight every week</span><span>&#127942; Climb the rankings</span><span>&#128176; Purses &amp; PPV money</span><span>&#129302; Play with AI</span></p>
     <p class="heroCta"><a class="btnMain" data-go="register">Sign Up to Play (Free!)</a><a class="btnAlt" data-go="${ME?'gym':'login'}">Enter Your Gym</a><a class="btnGhost" data-go="simbot">Try it Out</a></p>
-    ${standalone()?'':`<p class="heroApp"><a data-app="1">&#128242; <b>Contenders is on your phone too.</b> Get the App &rarr;</a></p><p id="heroAppTip" class="heroAppTip" hidden></p>`}
+    <p class="heroApp">${standalone()?'':`<a data-app="1">&#128242; <b>Contenders is on your phone too.</b> Get the App &rarr;</a> `}<a class="heroKofi" href="https://ko-fi.com/theprogramcfb" target="_blank" rel="noopener">&#9749; <b>Help keep my games free.</b> Support is grateful &rarr;</a></p>${standalone()?'':`<p id="heroAppTip" class="heroAppTip" hidden></p>`}
   </section>
   <p class="small center">Three world titles in every division: the <b>WBC</b>, the <b>WBA</b> and the <b>WBO</b>. Check out the <a data-go="champs">reigning champs</a> and make your own mark.</p>
   <p class="center news">Contenders News: ${newsLine()}</p>
