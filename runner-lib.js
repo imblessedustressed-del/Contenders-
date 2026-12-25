@@ -460,6 +460,9 @@ var RunnerLib = (() => {
   var ELITE_MIN = 50;
   var ELITE_PCT = 0.81;
   var FIGHT_BUDGET_MS = 1e5;
+  var LATE_UNTIL = 4 * 60;
+  var NIGHT_DONE = "night booking done";
+  var BOOK_AFTER_FIGHTS_MS = 6e4;
   var HUMAN_LEAD = 3 * 24 * 60;
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var chicago = () => {
@@ -567,11 +570,28 @@ var RunnerLib = (() => {
     const url = new URL(req.url);
     const { data: key } = await sb.from("runner_key").select("k").eq("id", 1).maybeSingle();
     if (!key?.k || req.headers.get("x-runner-key") !== key.k) return new Response("no", { status: 401 });
-    const { date: realToday, mins } = chicago();
-    const today = addDays(realToday, 1);
+    const ck = chicago();
+    let realToday = ck.date, mins = ck.mins;
+    let today = addDays(realToday, 1);
     const upto = url.searchParams.get("upto");
     const force = url.searchParams.get("force") === "1";
     const bookOnly = url.searchParams.get("book") === "1";
+    let late = false;
+    if (!force && !bookOnly && mins < LATE_UNTIL) {
+      const { count } = await sb.from("bouts").select("id", { count: "exact", head: true }).eq("status", "scheduled").lte("fight_date", realToday);
+      let need = !!count;
+      if (!need) {
+        const since = new Date(Date.now() - (mins + 80) * 6e4).toISOString();
+        const rows = (await sb.from("league_runs").select("ran,note").gte("started_at", since)).data || [];
+        need = rows.some((r) => (r.ran || 0) > 0) && !rows.some((r) => String(r.note || "").includes(NIGHT_DONE));
+      }
+      if (need) {
+        late = true;
+        realToday = addDays(realToday, -1);
+        today = ck.date;
+        mins = 23 * 60 + 59;
+      }
+    }
     let quick = !force && mins < 22 * 60 + 40;
     let catchUp = false;
     if (quick && !bookOnly) {
@@ -735,7 +755,10 @@ var RunnerLib = (() => {
         }
         await postReleases(rel, log);
       }
-      if (leftDue === 0 && (quick || bookOnly || mins >= 22 * 60 + 40)) {
+      const bookLater = !quick && !bookOnly && ran > 0 && Date.now() - t0 > BOOK_AFTER_FIGHTS_MS;
+      if (bookLater && leftDue === 0) log.push("booking waits for the next pass (time budget)");
+      if (leftDue === 0 && !bookLater && (quick || bookOnly || mins >= 22 * 60 + 40)) {
+        if (!quick) log.unshift(NIGHT_DONE + (late ? " (after midnight)" : ""));
         const midnight = !quick;
         const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date,belt").eq("status", "scheduled"));
         const busy = /* @__PURE__ */ new Set();

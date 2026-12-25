@@ -23,6 +23,13 @@ const ELITE_N = 50, ELITE_MIN = 50, ELITE_PCT = 0.81; // owner, Dec 6, 2026: any
 // (Dec 2, 2026: two passes on the 187-bout card). So a pass stops starting new fights after FIGHT_BUDGET_MS, logs, and the next pass
 // (15 minutes later) carries on; booking still waits until every due fight is done (leftDue === 0).
 const FIGHT_BUDGET_MS = 100_000;
+// Late finish (Dec 25, 2026): big cards (about 400 bouts) ran past midnight, and after midnight a pass was no longer a fight-night pass,
+// so the night's booking of the other gyms' fighters and the roster upkeep were skipped (Dec 19-24: no bot bookings, next week's cards
+// nearly empty). Until LATE_UNTIL a pass that still has last night's card to finish, or whose night has fights but no booking yet,
+// runs as the fight-night pass of the night before (clock set back to 11:59 PM). NIGHT_DONE marks a night whose booking ran.
+const LATE_UNTIL = 4 * 60;
+const NIGHT_DONE = "night booking done";
+const BOOK_AFTER_FIGHTS_MS = 60_000; // after this much fighting, booking waits for the next pass (stays under the ~150 s limit)
 const HUMAN_LEAD = 3 * 24 * 60; // minutes of notice a manager gets before his fight (owner, Nov 13: at least 3 days so he can put a plan in; fights start 10:45 PM)
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -118,11 +125,23 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
   // Fight day vs clock (owner, Nov 14, 2026): a card dated day D runs at 10:40 PM Central the night BEFORE (Sunday's card runs
   // Saturday at 10:45 PM). So the next card to run is always dated tomorrow, and the date rules below use that card day as "today";
   // the fight-time lead in humanNight and the 24-hour rule in restOk keep working unchanged (fighters who fought last night are booked tonight).
-  const { date: realToday, mins } = chicago();
-  const today = addDays(realToday, 1);
+  const ck = chicago();
+  let realToday = ck.date, mins = ck.mins;
+  let today = addDays(realToday, 1);
   const upto = url.searchParams.get("upto"); // optional cap on which cards a forced pass may run (YYYY-MM-DD)
   const force = url.searchParams.get("force") === "1";
   const bookOnly = url.searchParams.get("book") === "1";
+  let late = false;
+  if (!force && !bookOnly && mins < LATE_UNTIL) {
+    const { count } = await sb.from("bouts").select("id", { count: "exact", head: true }).eq("status", "scheduled").lte("fight_date", realToday);
+    let need = !!count;
+    if (!need) {
+      const since = new Date(Date.now() - (mins + 80) * 60000).toISOString(); // from last night's 10:40 PM
+      const rows = (await sb.from("league_runs").select("ran,note").gte("started_at", since)).data || [];
+      need = rows.some((r: any) => (r.ran || 0) > 0) && !rows.some((r: any) => String(r.note || "").includes(NIGHT_DONE));
+    }
+    if (need) { late = true; realToday = addDays(realToday, -1); today = ck.date; mins = 23 * 60 + 59; }
+  }
   // daytime: only book managers' fighters who have no bout yet
   let quick = !force && mins < 22 * 60 + 40;
   // a card whose day has already come and still has unfought bouts (it ran out of passes before midnight) is finished right away
@@ -250,7 +269,10 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
     }
 
     // 3) book next bouts in the fight-night pass, right after tonight's fights (only once every due fight is done)
-    if (leftDue === 0 && (quick || bookOnly || mins >= 22 * 60 + 40)) {
+    const bookLater = !quick && !bookOnly && ran > 0 && Date.now() - t0 > BOOK_AFTER_FIGHTS_MS;
+    if (bookLater && leftDue === 0) log.push("booking waits for the next pass (time budget)");
+    if (leftDue === 0 && !bookLater && (quick || bookOnly || mins >= 22 * 60 + 40)) {
+      if (!quick) log.unshift(NIGHT_DONE + (late ? " (after midnight)" : ""));
       const midnight = !quick;
       const open = await all(() => sb.from("bouts").select("id,red_user,red_fid,blue_user,blue_fid,bot_only,fight_date,belt").eq("status", "scheduled"));
       const busy = new Set<string>(); open.forEach((b) => { busy.add(pk(b.red_user, b.red_fid)); busy.add(pk(b.blue_user, b.blue_fid)); });
