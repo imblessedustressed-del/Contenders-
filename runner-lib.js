@@ -1344,7 +1344,9 @@ var RunnerLib = (() => {
           log.push(`titles: ${e.message}`);
         }
         unmatched = [];
-        for (const h of free(false)) {
+        const humanPool = free(false);
+        for (const h of humanPool) {
+          if (busy.has(pk(h.u, h.k))) continue;
           if (h.F.deleteAfter) continue;
           const date = humanNight(C, h.F.div, today, mins);
           if (!date) continue;
@@ -1368,6 +1370,34 @@ var RunnerLib = (() => {
           if (!cands.length && h.reg === "rk" && AP(h.F) <= 71 && (h.F.status || 0) <= 1) {
             const nb = await signRookieFor(h, 70);
             if (nb) cands.push(nb);
+          }
+          if (!cands.length) {
+            const mates = humanPool.filter((o) => o !== h && o.gym !== h.gym && o.u !== h.u && o.F.div === h.F.div && o.reg === h.reg && !busy.has(pk(o.u, o.k)) && !o.F.deleteAfter && fair(h, o));
+            if (mates.length) {
+              mates.sort((x, y) => gap(h, x) - gap(h, y));
+              const o = mates[0];
+              book(h, o, date, false);
+              lastDate.set(pk(o.u, o.k), date);
+              lastDate.set(pk(h.u, h.k), date);
+              log.push(`manager vs manager: ${nm(h.F)} (${h.gym}) vs ${nm(o.F)} (${o.gym})`);
+              continue;
+            }
+            const up = h.reg === "rk" ? null : allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && /^b[4-9a-f]$/.test(gk(b.u)) && AP(b.F) < AP(h.F) - 1 && !b.F.retireAfter).sort((x, y) => (y.F.pro ? 1 : 0) - (x.F.pro ? 1 : 0) || AP(y.F) - AP(x.F) || (y.F.status || 0) - (x.F.status || 0))[0];
+            if (up) {
+              const F = up.F, need = AP(h.F) - AP(F);
+              const keys = ["spd", "agl", "cnd", "chn"];
+              for (let i = 0; i < need; i++) F[keys[i % keys.length]] = (+F[keys[i % keys.length]] || 0) + 1;
+              F.status = Math.max(F.status || 0, h.F.status || 0);
+              F.rating = Math.max(F.rating || 0, (h.F.rating || 0) - 1);
+              const card = PUB[up.u], ce = card && (card.fighters || []).find((f) => f.id === up.k);
+              if (ce) Object.assign(ce, { rating: F.rating, status: F.status, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+              const a1 = await sb.from("gym_state").update({ data: S[up.u] }).eq("user_id", up.u), b1 = card ? await sb.from("gym_public").update({ data: card }).eq("user_id", up.u) : { error: null };
+              if (a1.error || b1.error) log.push(`step-up ${P[up.u].gym}: ${(a1.error || b1.error).message}`);
+              else {
+                log.push(`${up.gym} trained ${nm(F)} up ${need} pts (now ${AP(F)} AP, ${F.rating}/${F.status}) to face ${nm(h.F)}`);
+                cands = [up];
+              }
+            }
           }
           if (!cands.length) {
             unmatched.push(pk(h.u, h.k));
@@ -1446,7 +1476,7 @@ var RunnerLib = (() => {
             break;
           } else booked += Math.min(200, rows.length - i);
         }
-        for (const r of rows.filter((x) => !x.bot_only)) {
+        for (const r of rows.filter((x) => !x.bot_only && (P[x.red_user]?.is_bot || P[x.blue_user]?.is_bot))) {
           const [hu, hk, bu, bk] = P[r.red_user]?.is_bot ? [r.blue_user, r.blue_fid, r.red_user, r.red_fid] : [r.red_user, r.red_fid, r.blue_user, r.blue_fid];
           const day = (/* @__PURE__ */ new Date(r.fight_date + "T12:00:00Z")).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
           mgmt.push(challengeRelease(bu, { B: nm(S[bu][bk]), BG: P[bu].gym, H: nm(S[hu][hk]), HG: P[hu].gym, day, venue: r.venue?.name || "the arena" }));

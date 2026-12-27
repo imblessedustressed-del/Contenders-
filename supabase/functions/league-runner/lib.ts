@@ -638,7 +638,9 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
       } catch (e) { log.push(`titles: ${(e as Error).message}`); }
       // humans first: the fairest bot in his division and region, preferring bots he hasn't fought and a different gym than last time
       unmatched = [];
-      for (const h of free(false)) {
+      const humanPool = free(false);
+      for (const h of humanPool) {
+        if (busy.has(pk(h.u, h.k))) continue; // already booked by another manager's fighter above
         if (h.F.deleteAfter) continue;
         // Rookies book exactly like Contenders (owner, Dec 4, 2026: "everything has to be the same... rookies get scheduled like contenders"): no fast debut, no extra nights
         const date = humanNight(C, h.F.div, today, mins); if (!date) continue;
@@ -658,6 +660,31 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         // Rookies: rookie gyms don't fight each other, so their fighters don't grow. When a manager's rookie has outgrown them,
         // a rookie gym signs a new fighter built to his size (same total ability points) so he always has a fair opponent.
         if (!cands.length && h.reg === "rk" && AP(h.F) <= 71 && (h.F.status || 0) <= 1) { const nb = await signRookieFor(h, 70); if (nb) cands.push(nb); } // a new signing is a real new fighter: 70 points, 0/0 (owner, Nov 29, 2026)
+        // Nobody fair among the bots (owner, Dec 27, 2026: "fix everything like it's supposed to be running"): first another manager's
+        // fighter at his level (different gym, same division and region, within 1 AP, free); else a big gym brings its best free
+        // fighter in that division up to his level, the way a gym trains a veteran for a step-up fight (points, rating and status
+        // raised to match; record and history kept). Points go to SPD/AGL/CND/CHN so he still makes weight.
+        if (!cands.length) {
+          const mates = humanPool.filter((o) => o !== h && o.gym !== h.gym && o.u !== h.u && o.F.div === h.F.div && o.reg === h.reg && !busy.has(pk(o.u, o.k)) && !o.F.deleteAfter && fair(h, o));
+          if (mates.length) {
+            mates.sort((x, y) => gap(h, x) - gap(h, y));
+            const o = mates[0];
+            book(h, o, date, false); lastDate.set(pk(o.u, o.k), date); lastDate.set(pk(h.u, h.k), date);
+            log.push(`manager vs manager: ${nm(h.F)} (${h.gym}) vs ${nm(o.F)} (${o.gym})`); continue;
+          }
+          const up = h.reg === "rk" ? null : allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && /^b[4-9a-f]$/.test(gk(b.u)) && AP(b.F) < AP(h.F) - 1 && !b.F.retireAfter)
+            .sort((x, y) => (y.F.pro ? 1 : 0) - (x.F.pro ? 1 : 0) || AP(y.F) - AP(x.F) || (y.F.status || 0) - (x.F.status || 0))[0];
+          if (up) {
+            const F = up.F, need = AP(h.F) - AP(F); const keys = ["spd", "agl", "cnd", "chn"];
+            for (let i = 0; i < need; i++) F[keys[i % keys.length]] = (+F[keys[i % keys.length]] || 0) + 1;
+            F.status = Math.max(F.status || 0, h.F.status || 0); F.rating = Math.max(F.rating || 0, (h.F.rating || 0) - 1);
+            const card = PUB[up.u], ce = card && (card.fighters || []).find((f: any) => f.id === up.k);
+            if (ce) Object.assign(ce, { rating: F.rating, status: F.status, w: C.natWeight ? C.natWeight(F) : ce.w, mw: C.minWeight(F) });
+            const a1 = await sb.from("gym_state").update({ data: S[up.u] }).eq("user_id", up.u), b1 = card ? await sb.from("gym_public").update({ data: card }).eq("user_id", up.u) : { error: null };
+            if (a1.error || b1.error) log.push(`step-up ${P[up.u].gym}: ${(a1.error || b1.error)!.message}`);
+            else { log.push(`${up.gym} trained ${nm(F)} up ${need} pts (now ${AP(F)} AP, ${F.rating}/${F.status}) to face ${nm(h.F)}`); cands = [up]; }
+          }
+        }
         if (!cands.length) { unmatched.push(pk(h.u, h.k)); log.push(`no fair opponent free for ${nm(h.F)} (${h.F.div}, ${AP(h.F)} AP, ${h.F.rating || 0}/${h.F.status || 0})`); continue; }
         const score = (b: any) => gap(h, b) * 10 + (bumpable(b) ? 5 : before(b) ? 2 : 0) + (seen.has(b.F.name + "|" + b.gym) ? 3 : 0) + (b.gym === lastGym ? 1 : 0) + Math.random() * 0.9;
         cands.sort((x, y) => score(x) - score(y));
@@ -712,7 +739,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
         if (error) { log.push("booking: " + error.message); break; } else booked += Math.min(200, rows.length - i);
       }
       // bot gyms call out the managers' fighters they were just booked against
-      for (const r of rows.filter((x) => !x.bot_only)) {
+      for (const r of rows.filter((x) => !x.bot_only && (P[x.red_user]?.is_bot || P[x.blue_user]?.is_bot))) {
         const [hu, hk, bu, bk] = P[r.red_user]?.is_bot ? [r.blue_user, r.blue_fid, r.red_user, r.red_fid] : [r.red_user, r.red_fid, r.blue_user, r.blue_fid];
         const day = new Date(r.fight_date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
         mgmt.push(challengeRelease(bu, { B: nm(S[bu][bk]), BG: P[bu].gym, H: nm(S[hu][hk]), HG: P[hu].gym, day, venue: r.venue?.name || "the arena" }));
