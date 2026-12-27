@@ -458,7 +458,7 @@ var RunnerLib = (() => {
   var MAX_FIGHTS = 250;
   var ELITE_N = 50;
   var ELITE_MIN = 50;
-  var ELITE_PCT = 0.81;
+  var ELITE_PCT = 0.75;
   var FIGHT_BUDGET_MS = 1e5;
   var LATE_UNTIL = 4 * 60;
   var NIGHT_DONE = "night booking done";
