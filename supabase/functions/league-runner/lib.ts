@@ -672,7 +672,7 @@ export async function handle(req: Request, client: any, C: any): Promise<Respons
             book(h, o, date, false); lastDate.set(pk(o.u, o.k), date); lastDate.set(pk(h.u, h.k), date);
             log.push(`manager vs manager: ${nm(h.F)} (${h.gym}) vs ${nm(o.F)} (${o.gym})`); continue;
           }
-          const up = h.reg === "rk" ? null : allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && /^b[4-9a-f]$/.test(gk(b.u)) && AP(b.F) < AP(h.F) - 1 && !b.F.retireAfter)
+          const up = allBotList.filter((b) => b.F.div === h.F.div && b.reg === h.reg && open2(b) && (h.reg === "rk" ? isRkKey(gk(b.u)) : /^b[4-9a-f]$/.test(gk(b.u))) && AP(b.F) < AP(h.F) - 1 && !b.F.retireAfter)
             .sort((x, y) => (y.F.pro ? 1 : 0) - (x.F.pro ? 1 : 0) || AP(y.F) - AP(x.F) || (y.F.status || 0) - (x.F.status || 0))[0];
           if (up) {
             const F = up.F, need = AP(h.F) - AP(F); const keys = ["spd", "agl", "cnd", "chn"];
